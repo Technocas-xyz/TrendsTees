@@ -1,5 +1,7 @@
 
+import csv
 import hashlib
+import io
 import json
 import hmac
 import ipaddress
@@ -10,9 +12,11 @@ import string
 import threading
 import time
 import uuid
+import zipfile
 from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from html import escape
 from typing import Annotated, Literal
 from urllib.parse import quote_plus
 
@@ -30,6 +34,7 @@ load_dotenv()
 
 import logging
 import db_setup
+from artwork import check_artwork
 import mailer
 
 FRONTEND_ORIGINS = [
@@ -350,6 +355,19 @@ base AS (
         d.category_id,
         c.category_name,
         d.first_published_at,
+        CASE WHEN df.storage_key IS NULL THEN NULL
+             ELSE '/media/' || df.storage_key END AS dark_preview_url,
+        (
+            -- placement on the T-Shirt (cards show a tee)
+            SELECT dps.scale_percent FROM design_product_settings dps
+            JOIN products pp ON pp.product_id = dps.product_id
+            WHERE dps.design_id = d.design_id AND dps.is_enabled AND pp.product_type::text = 'tshirt' LIMIT 1
+        ) AS scale_percent,
+        (
+            SELECT dps.placement_y_percent FROM design_product_settings dps
+            JOIN products pp ON pp.product_id = dps.product_id
+            WHERE dps.design_id = d.design_id AND dps.is_enabled AND pp.product_type::text = 'tshirt' LIMIT 1
+        ) AS offset_y,
         (
             -- cheapest active variant of an active, enabled product
             SELECT MIN(pv.customer_price)
@@ -375,6 +393,7 @@ base AS (
         ) AS rating_count
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
+    LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
     LEFT JOIN categories c ON c.category_id = d.category_id
     LEFT JOIN categories pc ON pc.category_id = c.parent_category_id
     WHERE d.design_status = 'published'
@@ -716,11 +735,14 @@ def get_design(public_design_code: uuid.UUID):
                         d.preview_file_id,
                         CASE WHEN f.storage_key IS NULL THEN NULL
                              ELSE '/media/' || f.storage_key END AS preview_url,
+                        CASE WHEN df.storage_key IS NULL THEN NULL
+                             ELSE '/media/' || df.storage_key END AS dark_preview_url,
                         d.content_rating,
                         c.category_name,
                         c.category_slug
                     FROM designs d
                     LEFT JOIN files f ON f.file_id = d.preview_file_id
+                    LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
                     LEFT JOIN categories c ON c.category_id = d.category_id
                     WHERE d.public_design_code = %s
                       AND d.design_status = 'published'
@@ -740,6 +762,8 @@ def get_design(public_design_code: uuid.UUID):
                         p.product_name,
                         p.product_type,
                         dps.mockup_file_id,
+                        dps.scale_percent,
+                        dps.placement_y_percent AS offset_y,
                         MIN(pv.customer_price) AS starting_price
                     FROM design_product_settings dps
                     JOIN products p ON p.product_id = dps.product_id
@@ -749,7 +773,7 @@ def get_design(public_design_code: uuid.UUID):
                     WHERE dps.design_id = %s
                       AND dps.is_enabled = true
                       AND p.product_status = 'active'
-                    GROUP BY p.product_id, p.product_name, p.product_type, dps.mockup_file_id
+                    GROUP BY p.product_id, p.product_name, p.product_type, dps.mockup_file_id, dps.scale_percent, dps.placement_y_percent
                     ORDER BY p.product_id
                     """,
                     (design["design_id"],),
@@ -929,6 +953,10 @@ def build_cart_response(cursor, cart_id, cart_token):
             pv.color_hex,
             CASE WHEN f.storage_key IS NULL THEN NULL
                  ELSE '/media/' || f.storage_key END AS preview_url,
+            CASE WHEN df.storage_key IS NULL THEN NULL
+                 ELSE '/media/' || df.storage_key END AS dark_preview_url,
+            dps.scale_percent,
+            dps.placement_y_percent AS offset_y,
             ci.quantity,
             pv.customer_price AS unit_price,
             ci.quantity * pv.customer_price AS line_total
@@ -937,6 +965,8 @@ def build_cart_response(cursor, cart_id, cart_token):
         LEFT JOIN files f ON f.file_id = d.preview_file_id
         JOIN product_variants pv ON pv.product_variant_id = ci.product_variant_id
         JOIN products p ON p.product_id = pv.product_id
+        LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
+        LEFT JOIN design_product_settings dps ON dps.design_id = d.design_id AND dps.product_id = p.product_id
         WHERE ci.cart_id = %s
         ORDER BY ci.created_at, ci.cart_item_id
         """,
@@ -4339,6 +4369,281 @@ def decide_return(return_id: int, body: ReturnDecisionBody, request: Request, ba
         raise HTTPException(status_code=503, detail="Database connection or query failed")
 
 
+# ---------- Fulfillment: print files, packing slips, bulk export ----------
+
+def is_dark(hex_color):
+    # Dark shirt colors use the "dark shirt version" of the artwork when there is one
+    m = re.match(r"^#?([0-9a-fA-F]{6})$", hex_color or "")
+    if not m:
+        return False
+    v = int(m.group(1), 16)
+    return (0.299 * (v >> 16 & 255) + 0.587 * (v >> 8 & 255) + 0.114 * (v & 255)) / 255 < 0.45
+
+
+def file_part(text):
+    # Safe piece of a file name
+    return re.sub(r"[^A-Za-z0-9]+", "-", text or "").strip("-") or "x"
+
+
+def parse_codes(text):
+    codes = list(dict.fromkeys(c.strip().upper() for c in text.split(",") if c.strip()))
+    if not codes or len(codes) > 100:
+        raise HTTPException(status_code=400, detail="Choose 1 to 100 orders.")
+    return codes
+
+
+def fulfillment_data(cursor, codes):
+    # Orders with their shipping address and items (the artwork file to print for each), in the order of `codes`
+    cursor.execute(
+        """
+        SELECT o.order_public_code, o.order_id, oi.order_item_id, oi.quantity,
+               oi.item_title_snapshot AS title,
+               oi.product_snapshot_json ->> 'product_name' AS product,
+               oi.product_snapshot_json ->> 'color_name' AS color,
+               oi.product_snapshot_json ->> 'size_code' AS size,
+               pv.color_hex, af.storage_key AS art_key, df.storage_key AS dark_key,
+               dps.scale_percent, dps.placement_y_percent AS offset_y
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.order_id
+        JOIN designs d ON d.design_id = oi.design_id
+        JOIN files af ON af.file_id = d.artwork_file_id
+        LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
+        JOIN product_variants pv ON pv.product_variant_id = oi.product_variant_id
+        LEFT JOIN design_product_settings dps ON dps.design_id = d.design_id AND dps.product_id = pv.product_id
+        WHERE o.order_public_code = ANY(%s)
+        ORDER BY o.order_id, oi.order_item_id
+        """,
+        (codes,),
+    )
+    orders = {}
+    for r in cursor.fetchall():
+        o = orders.setdefault(r["order_public_code"], {"code": r["order_public_code"], "order_id": r["order_id"], "items": [], "address": None})
+        r["n"] = len(o["items"]) + 1
+        r["art_key"] = r["dark_key"] if r["dark_key"] and is_dark(r["color_hex"]) else r["art_key"]
+        o["items"].append(r)
+    cursor.execute(
+        """
+        SELECT order_id, recipient_name, phone_number, line_1, line_2, city, state_region, postal_code, country_code
+        FROM order_addresses WHERE address_type = 'shipping' AND order_id = ANY(%s)
+        """,
+        ([o["order_id"] for o in orders.values()],),
+    )
+    by_id = {a["order_id"]: a for a in cursor.fetchall()}
+    for o in orders.values():
+        o["address"] = by_id.get(o["order_id"])
+    return [orders[c] for c in codes if c in orders]
+
+
+def load_fulfillment(codes):
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            orders = fulfillment_data(cursor, codes)
+    if not orders:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return orders
+
+
+def address_lines(a):
+    if not a:
+        return []
+    return [a["recipient_name"], a["line_1"], a["line_2"] or "",
+            "%s, %s %s" % (a["city"], a["state_region"], a["postal_code"]), a["country_code"], a["phone_number"]]
+
+
+def packing_slips_html(orders, base_url):
+    # One printable page per order, no prices (use the browser's Print / Save as PDF)
+    pages = ""
+    for o in orders:
+        rows = "".join(
+            '<tr><td><img src="%s" alt=""></td><td>%s<br><small>%s</small></td><td>%s</td><td>%s</td><td class="q">%d</td></tr>'
+            % (escape(base_url + "/media/" + i["art_key"], quote=True), escape(i["title"]), escape(i["product"] or ""),
+               escape(i["color"] or "-"), escape(i["size"] or "-"), i["quantity"])
+            for i in o["items"]
+        )
+        addr = "<br>".join(escape(x) for x in address_lines(o["address"]) if x)
+        pages += (
+            '<section class="page"><header><div class="logo">Print<span>Steez</span></div>'
+            '<div class="code">Packing slip<br><b>%s</b></div></header>'
+            '<h3>Ship to</h3><p class="addr">%s</p>'
+            '<table><thead><tr><th></th><th>Item</th><th>Color</th><th>Size</th><th class="q">Qty</th></tr></thead><tbody>%s</tbody></table>'
+            '<footer>Thank you for your order! Questions? Reply to your order email.</footer></section>'
+            % (escape(o["code"]), addr, rows)
+        )
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><title>Packing slips</title><style>'
+        "body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;background:#f3f4f6}"
+        ".page{background:#fff;max-width:760px;margin:16px auto;padding:32px;page-break-after:always}"
+        "header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #6937ed;padding-bottom:12px}"
+        ".logo{font-size:28px;font-weight:700;color:#6937ed}.logo span{color:#F97316}.code{text-align:right}"
+        ".addr{font-size:16px;line-height:1.5}table{width:100%;border-collapse:collapse;margin-top:16px}"
+        "th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left;vertical-align:middle}.q{text-align:center}"
+        "td img{width:64px;height:64px;object-fit:contain;background:#eee;border-radius:6px}"
+        "footer{margin-top:24px;font-size:12px;color:#666}.bar{max-width:760px;margin:12px auto;text-align:right}"
+        "@media print{body{background:#fff}.page{margin:0;max-width:none}.bar{display:none}}"
+        '</style></head><body><div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>'
+        + pages + "</body></html>"
+    )
+
+
+def csv_safe(v):
+    # Stop spreadsheet formulas in names and addresses
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+
+
+@app.get("/admin/orders/{order_public_code}/print-files")
+def download_print_files(order_public_code: str, request: Request):
+    require_permission(request, "orders.view")
+    order = load_fulfillment([order_public_code.strip().upper()])[0]
+    buf = io.BytesIO()
+    missing = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for i in order["items"]:
+            name = "_".join([order["code"], str(i["n"]), file_part(i["product"]), file_part(i["color"]), file_part(i["size"])])
+            name += "." + i["art_key"].rsplit(".", 1)[-1]
+            path = os.path.normpath(os.path.join(MEDIA_DIR, i["art_key"]))
+            if path.startswith(MEDIA_DIR) and os.path.isfile(path):
+                z.write(path, name)
+            else:
+                missing.append(name)
+        if missing:
+            z.writestr("MISSING.txt", "Artwork file not found for:\n" + "\n".join(missing))
+    return Response(
+        content=buf.getvalue(), media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="%s_print_files.zip"' % order["code"]},
+    )
+
+
+@app.get("/admin/orders/{order_public_code}/packing-slip")
+def packing_slip(order_public_code: str, request: Request):
+    require_permission(request, "orders.view")
+    orders = load_fulfillment([order_public_code.strip().upper()])
+    return Response(content=packing_slips_html(orders, str(request.base_url).rstrip("/")), media_type="text/html")
+
+
+@app.get("/admin/fulfillment/packing-slips")
+def bulk_packing_slips(request: Request, codes: str = Query(max_length=3000)):
+    require_permission(request, "orders.view")
+    orders = load_fulfillment(parse_codes(codes))
+    return Response(content=packing_slips_html(orders, str(request.base_url).rstrip("/")), media_type="text/html")
+
+
+@app.get("/admin/fulfillment/export.csv")
+def bulk_export_csv(request: Request, codes: str = Query(max_length=3000)):
+    require_permission(request, "orders.view")
+    orders = load_fulfillment(parse_codes(codes))
+    base = str(request.base_url).rstrip("/")
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["order", "item", "product", "color", "size", "qty", "artwork_url", "scale_percent", "offset_y_percent", "ship_to"])
+    for o in orders:
+        ship_to = ", ".join(x for x in address_lines(o["address"]) if x)
+        for i in o["items"]:
+            w.writerow([
+                o["code"], i["n"], csv_safe(i["product"]), csv_safe(i["color"]), csv_safe(i["size"]), i["quantity"],
+                base + "/media/" + i["art_key"],
+                "" if i["scale_percent"] is None else float(i["scale_percent"]),
+                "" if i["offset_y"] is None else float(i["offset_y"]),
+                csv_safe(ship_to),
+            ])
+    return Response(
+        content=out.getvalue(), media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="print_orders.csv"'},
+    )
+
+
+# ---------- Artwork check, dark shirt artwork, placement ----------
+
+@app.post("/admin/designs/check-artwork")
+def check_artwork_upload(request: Request, image: UploadFile = File(...)):
+    # Used by the upload form to show the warnings before saving anything
+    require_permission(request, "designs.manage")
+    return {"warnings": check_artwork(read_image_upload(image))}
+
+
+@app.post("/admin/designs/{code}/dark-image")
+def upload_dark_image(code: uuid.UUID, request: Request, image: UploadFile = File(...)):
+    saved_path = None
+    committed = False
+    try:
+        admin = require_permission(request, "designs.manage")
+        data = read_image_upload(image)
+        mime, ext, _ = detect_image_type(data)
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    design = lock_design(cursor, code)
+                    saved_path, storage_key = write_image_file(data, ext)
+                    file_id = insert_file_row(cursor, admin, image.filename, storage_key, mime, len(data))
+                    cursor.execute(
+                        "UPDATE designs SET dark_artwork_file_id = %s, updated_at = now() WHERE design_id = %s",
+                        (file_id, design["design_id"]),
+                    )
+                    write_audit(cursor, request, admin, "design_dark_image_set", design["design_id"],
+                                "Set the dark shirt artwork of design " + str(code), {}, {"storage_key": storage_key},
+                                entity_type="design")
+                    result = build_admin_design(cursor, code)
+        committed = True
+        return result
+    except psycopg.Error as e:
+        raise db_error_503(e)
+    finally:
+        if saved_path and not committed and os.path.exists(saved_path):
+            os.remove(saved_path)
+
+
+@app.delete("/admin/designs/{code}/dark-image")
+def remove_dark_image(code: uuid.UUID, request: Request):
+    try:
+        admin = require_permission(request, "designs.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    design = lock_design(cursor, code)
+                    cursor.execute(
+                        "UPDATE designs SET dark_artwork_file_id = NULL, updated_at = now() WHERE design_id = %s",
+                        (design["design_id"],),
+                    )
+                    write_audit(cursor, request, admin, "design_dark_image_removed", design["design_id"],
+                                "Removed the dark shirt artwork of design " + str(code), {}, {}, entity_type="design")
+                    return build_admin_design(cursor, code)
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+class PlacementBody(BaseModel):
+    scale_percent: int = Field(ge=50, le=120)
+    offset_y: int = Field(ge=-50, le=50)
+
+
+@app.put("/admin/designs/{code}/products/{product_id}/placement")
+def set_design_placement(code: uuid.UUID, product_id: int, body: PlacementBody, request: Request):
+    try:
+        admin = require_permission(request, "designs.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    design = lock_design(cursor, code)
+                    cursor.execute(
+                        """
+                        UPDATE design_product_settings
+                        SET scale_percent = %s, placement_y_percent = %s, updated_at = now()
+                        WHERE design_id = %s AND product_id = %s AND is_enabled = true
+                        RETURNING design_product_setting_id
+                        """,
+                        (body.scale_percent, body.offset_y, design["design_id"], product_id),
+                    )
+                    if cursor.fetchone() is None:
+                        raise HTTPException(status_code=404, detail="This product is not enabled for the design.")
+                    write_audit(cursor, request, admin, "design_placement_changed", design["design_id"],
+                                "Placement of design " + str(code) + " on product " + str(product_id), {},
+                                {"product_id": product_id, "scale_percent": body.scale_percent, "offset_y": body.offset_y},
+                                entity_type="design")
+                    return build_admin_design(cursor, code)
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
 # ---------- Roles, admin users, locations ----------
 
 SUPER_ADMIN_ONLY = "Only a Super Admin can give or remove the admin role."
@@ -5188,7 +5493,7 @@ def validate_shipping_address(cursor, address):
 
 # ---------- Admin: design management ----------
 
-MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_IMAGE_BYTES = 30 * 1024 * 1024  # hard limit; check_artwork() warns above 15 MB
 DESIGN_SORT_STATUSES = ["draft", "published", "hidden", "reported", "removed", "archived"]
 
 # Allowed status moves: current status -> statuses it may move to
@@ -5224,7 +5529,7 @@ def read_image_upload(image):
     if not data:
         raise HTTPException(status_code=400, detail="The image file is empty.")
     if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=400, detail="The image is too large. The maximum size is 15 MB.")
+        raise HTTPException(status_code=400, detail="The image is too large. The maximum size is 30 MB.")
     return data
 
 
@@ -5248,6 +5553,13 @@ def write_image_file(data, ext):
     with open(path, "xb") as f:  # "x" = fail instead of overwriting
         f.write(data)
     return path, "designs/own/" + name
+
+
+def require_artwork_ok(data, allow_warnings):
+    # Quality warnings (no transparency, narrow, large) stop the upload unless "Upload anyway" was ticked
+    warnings = check_artwork(data)
+    if warnings and not allow_warnings:
+        raise HTTPException(status_code=400, detail="Artwork warnings: " + " ".join(warnings) + " Tick \"Upload anyway\" to continue.")
 
 
 def safe_original_name(filename, ext):
@@ -5350,7 +5662,7 @@ def set_design_products(cursor, design_id, product_ids):
                 INSERT INTO design_product_settings
                     (design_id, product_id, print_area_id, is_enabled,
                      placement_x_percent, placement_y_percent, scale_percent, mockup_status)
-                VALUES (%s, %s, %s, true, 50, 40, 80, 'pending')
+                VALUES (%s, %s, %s, true, 50, 0, 80, 'pending')
                 """,
                 (design_id, product_id, front_print_area_id(cursor, product_id)),
             )
@@ -5471,7 +5783,7 @@ def build_admin_design(cursor, code):
             d.source_platform, d.source_reference, d.fingerprint_method, d.fingerprint_value,
             d.first_published_at, d.last_published_at, d.created_at, d.updated_at,
             c.category_id, c.category_name, pc.category_id AS parent_id, pc.category_name AS parent_name,
-            pf.storage_key AS preview_key,
+            pf.storage_key AS preview_key, df.storage_key AS dark_key,
             af.storage_key AS artwork_key, af.mime_type, af.file_size_bytes, af.original_name,
             u.full_name AS uploaded_by
         FROM designs d
@@ -5479,6 +5791,7 @@ def build_admin_design(cursor, code):
         LEFT JOIN categories pc ON pc.category_id = c.parent_category_id
         LEFT JOIN files pf ON pf.file_id = d.preview_file_id
         LEFT JOIN files af ON af.file_id = d.artwork_file_id
+        LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
         LEFT JOIN app_users u ON u.user_id = d.uploaded_by_user_id
         WHERE d.public_design_code = %s AND d.deleted_at IS NULL
         """,
@@ -5505,12 +5818,16 @@ def build_admin_design(cursor, code):
             EXISTS (
                 SELECT 1 FROM design_product_settings s
                 WHERE s.design_id = %s AND s.product_id = p.product_id AND s.is_enabled = true
-            ) AS is_enabled
+            ) AS is_enabled,
+            COALESCE((SELECT s.scale_percent FROM design_product_settings s
+                      WHERE s.design_id = %s AND s.product_id = p.product_id LIMIT 1), 80) AS scale_percent,
+            COALESCE((SELECT s.placement_y_percent FROM design_product_settings s
+                      WHERE s.design_id = %s AND s.product_id = p.product_id LIMIT 1), 0) AS offset_y
         FROM products p
         WHERE p.product_status = 'active'
         ORDER BY p.product_id
         """,
-        (d["design_id"],),
+        (d["design_id"], d["design_id"], d["design_id"]),
     )
     products = cursor.fetchall()
 
@@ -5536,6 +5853,7 @@ def build_admin_design(cursor, code):
         "updated_at": d["updated_at"],
         "preview_url": "/media/" + d["preview_key"] if d["preview_key"] else None,
         "artwork_url": "/media/" + d["artwork_key"] if d["artwork_key"] else None,
+        "dark_artwork_url": "/media/" + d["dark_key"] if d["dark_key"] else None,
         "image": {
             "mime_type": d["mime_type"],
             "file_size_bytes": d["file_size_bytes"],
@@ -5759,6 +6077,7 @@ def create_design(
     tags: str | None = Form(None),
     product_ids: str | None = Form(None),
     status: Literal["draft", "published"] = Form("draft"),
+    allow_warnings: bool = Form(False),
 ):
     saved_path = None
     committed = False
@@ -5778,6 +6097,7 @@ def create_design(
         data = read_image_upload(image)
         mime, ext, background = detect_image_type(data)
         digest = hashlib.sha256(data).hexdigest()
+        require_artwork_ok(data, allow_warnings)
 
         with get_connection() as conn:
             # One transaction: everything is saved together or not at all
@@ -5911,7 +6231,7 @@ def update_design(code: uuid.UUID, body: DesignPatchBody, request: Request):
 
 
 @app.post("/admin/designs/{code}/image")
-def replace_design_image(code: uuid.UUID, request: Request, image: UploadFile = File(...)):
+def replace_design_image(code: uuid.UUID, request: Request, image: UploadFile = File(...), allow_warnings: bool = Form(False)):
     saved_path = None
     committed = False
     try:
@@ -5920,6 +6240,7 @@ def replace_design_image(code: uuid.UUID, request: Request, image: UploadFile = 
         data = read_image_upload(image)
         mime, ext, background = detect_image_type(data)
         digest = hashlib.sha256(data).hexdigest()
+        require_artwork_ok(data, allow_warnings)
 
         with get_connection() as conn:
             with conn.transaction():

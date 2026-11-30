@@ -44,9 +44,9 @@ function Section({n,title,sub,children}:{n:number;title:string;sub?:string;child
 }
 
 // Order summary items: thumbnails from the cart (it has each variant's color)
-function SummaryItems({items}:{items:{key:string;title:string;product:string;color:string|null;hex?:string|null;size:string|null;qty:number;total:string|number;image:string|null}[]}){
+function SummaryItems({items}:{items:{key:string;title:string;product:string;color:string|null;hex?:string|null;size:string|null;qty:number;total:string|number;image:string|null;dark?:string|null;scale?:number|null;offset?:number|null;ptype?:string}[]}){
   return <ul className="sh-sum-items">{items.map(x=><li key={x.key}>
-    <span className="sh-sum-pic"><ColorTee hex={x.hex} colorName={x.color} image={x.image}/></span>
+    <span className="sh-sum-pic"><ColorTee product={x.ptype} scale={x.scale} offset={x.offset} darkImage={x.dark} hex={x.hex} colorName={x.color} image={x.image}/></span>
     <div><b>{x.title}</b><small>{x.product}</small><small>{[x.size&&'Size: '+x.size,x.color&&'Color: '+x.color].filter(Boolean).join('  ')}</small><small className="sh-sum-q">Qty: {x.qty}</small></div>
     <b className="sh-sum-total">{money(x.total)}</b>
   </li>)}</ul>;
@@ -120,7 +120,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
   const fieldError=(id:string,m?:string)=>m?<small className="sh-field-err" id={id} role="alert">{m}</small>:null;
   const q=quote.data?.quote;
   const stripeMode=q?.payment_mode==='stripe';
-  const items=(cart?.items||[]).map(x=>({key:String(x.cart_item_id),title:x.title,product:x.product_name,color:x.color_name,hex:x.color_hex,size:x.size_code,qty:x.quantity,total:x.line_total,image:imageUrl(x.preview_url)}));
+  const items=(cart?.items||[]).map(x=>({key:String(x.cart_item_id),title:x.title,product:x.product_name,color:x.color_name,hex:x.color_hex,size:x.size_code,qty:x.quantity,total:x.line_total,image:imageUrl(x.preview_url),dark:imageUrl(x.dark_preview_url),scale:x.scale_percent,offset:x.offset_y,ptype:x.product_type}));
   const count=cart?.item_count||0;
 
   return <main className="sh-page sh-co">

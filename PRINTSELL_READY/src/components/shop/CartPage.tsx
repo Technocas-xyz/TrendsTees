@@ -52,7 +52,7 @@ export function CartPage({cart,error,retry,update,remove,onWish,wishlist}:{cart:
           <ul className="sh-lines">{cart.items.map(x=>{
             const busy=pending===x.cart_item_id,href='/designs/'+encodeURIComponent(x.public_design_code);
             return <li key={x.cart_item_id} className={'sh-line'+(busy?' busy':'')}>
-              <Link className="sh-line-pic" href={href} tabIndex={-1} aria-hidden="true"><ColorTee hex={x.color_hex} colorName={x.color_name} image={imageUrl(x.preview_url)}/></Link>
+              <Link className="sh-line-pic" href={href} tabIndex={-1} aria-hidden="true"><ColorTee product={x.product_type} scale={x.scale_percent} offset={x.offset_y} darkImage={imageUrl(x.dark_preview_url)} hex={x.color_hex} colorName={x.color_name} image={imageUrl(x.preview_url)}/></Link>
               <div className="sh-line-info">
                 <Link className="sh-line-title" href={href}>{x.title}</Link>
                 <span className="sh-line-sub">{x.product_name}</span>

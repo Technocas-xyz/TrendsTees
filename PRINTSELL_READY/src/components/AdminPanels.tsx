@@ -6,7 +6,7 @@ import Link from 'next/link';
 import {ArrowLeft,ArrowRight,ChevronLeft,ChevronRight,Search,X,Plus,Pencil,Trash2,ShoppingBag,Package,Shirt,Users,BarChart3,Clock,Ellipsis} from 'lucide-react';
 import {pageItems} from './listing/Pagination';
 import {
-  ApiError,imageUrl,
+  ApiError,imageUrl,printFilesUrl,packingSlipUrl,bulkSlipsUrl,bulkCsvUrl,
   getAdminStats,getAdminOrders,getAdminOrder,changeOrderStatus,markOrderPaid,refundOrder,
   getAdminUsers,createAdminUser,setUserRoles,setUserDisabled,
   getAdminRoles,getAdminPermissions,createRole,updateRole,deleteRole,
@@ -100,7 +100,7 @@ export function OrdersPanel({me}:{me:ApiMe}){
 }
 
 function OrdersList({status,setStatus,search,setSearch,page,setPage,onOpen}:{status:string;setStatus:(s:string)=>void;search:string;setSearch:(s:string)=>void;page:number;setPage:(n:number)=>void;onOpen:(code:string)=>void}){
-  const [q,setQ]=useState(search);
+  const [q,setQ]=useState(search),[sel,setSel]=useState<string[]>([]);
   const a=useLoad(()=>getAdminOrders({status,search,limit:PER_PAGE,offset:(page-1)*PER_PAGE}),'orders|'+status+'|'+search+'|'+page);
   const pages=a.data?Math.max(1,Math.ceil(a.data.total/PER_PAGE)):1;
   return <section className="adm-table-panel">
@@ -110,10 +110,14 @@ function OrdersList({status,setStatus,search,setSearch,page,setPage,onOpen}:{sta
       <button className="adm-purple" type="submit">Search</button>
       {(search||status)&&<button className="adm-light" type="button" onClick={()=>{setQ('');setSearch('');setStatus('');setPage(1)}}>Reset</button>}
     </form>
+    {sel.length>0&&<div className="adm-table-tools"><span className="adm-muted" style={{flex:1}}>{sel.length} selected</span>
+      <a className="adm-purple" style={{textDecoration:'none'}} href={bulkCsvUrl(sel.slice(0,100))} target="_blank" rel="noopener noreferrer">Export CSV</a>
+      <a className="adm-light" style={{textDecoration:'none'}} href={bulkSlipsUrl(sel.slice(0,100))} target="_blank" rel="noopener noreferrer">Packing slips</a>
+      <button className="adm-light" type="button" onClick={()=>setSel([])}>Clear</button></div>}
     {!a.data?<LoadState error={a.error} retry={a.retry}/>:<>
       <div className="adm-resultcount">{a.data.total} {a.data.total===1?'order':'orders'}</div>
-      {a.data.items.length===0?<div className="adm-empty">No orders match these filters.</div>:<div className="adm-scroll"><table className="adm-table"><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody>
-        {a.data.items.map(o=><tr key={o.order_public_code}><td><b>{o.order_public_code}</b></td><td>{when(o.placed_at)}</td><td>{o.customer_name||o.contact_email}</td><td>{o.item_count}</td><td>{money(o.order_total)}</td><td><StatusPill status={o.payment_status}/></td><td><StatusPill status={o.order_status}/></td><td><button className="adm-light" onClick={()=>onOpen(o.order_public_code)}>View</button></td></tr>)}
+      {a.data.items.length===0?<div className="adm-empty">No orders match these filters.</div>:<div className="adm-scroll"><table className="adm-table"><thead><tr><th><input type="checkbox" aria-label="Select all orders on this page" checked={a.data.items.length>0&&a.data.items.every(o=>sel.includes(o.order_public_code))} onChange={e=>setSel(s=>e.target.checked?[...new Set([...s,...a.data!.items.map(o=>o.order_public_code)])]:s.filter(c=>!a.data!.items.some(o=>o.order_public_code===c)))}/></th><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody>
+        {a.data.items.map(o=><tr key={o.order_public_code}><td><input type="checkbox" aria-label={'Select order '+o.order_public_code} checked={sel.includes(o.order_public_code)} onChange={e=>setSel(s=>e.target.checked?[...s,o.order_public_code]:s.filter(c=>c!==o.order_public_code))}/></td><td><b>{o.order_public_code}</b></td><td>{when(o.placed_at)}</td><td>{o.customer_name||o.contact_email}</td><td>{o.item_count}</td><td>{money(o.order_total)}</td><td><StatusPill status={o.payment_status}/></td><td><StatusPill status={o.order_status}/></td><td><button className="adm-light" onClick={()=>onOpen(o.order_public_code)}>View</button></td></tr>)}
       </tbody></table></div>}
       {pages>1&&<div className="adm-table-footer"><span>Page {page} of {pages}</span><AdminPager page={page} pages={pages} onPage={setPage}/></div>}
     </>}
@@ -130,6 +134,9 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
       <div className="adm-dashgrid">
         <div className="adm-stack">
           <section className="adm-panel"><h2>Items</h2>
+            <div className="adm-rowactions" style={{marginBottom:12}}>
+              <a className="adm-purple" style={{textDecoration:'none'}} href={printFilesUrl(o.order_public_code)}>Download print files</a>
+              <a className="adm-light" style={{textDecoration:'none'}} href={packingSlipUrl(o.order_public_code)} target="_blank" rel="noopener noreferrer">Packing slip</a></div>
             <div className="adm-scroll"><table className="adm-table"><thead><tr><th>Item</th><th>Options</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>
               {o.items.map((x,i)=><tr key={i}><td><div className="adm-itemcell"><Thumb url={x.preview_url} title={x.title}/><span>{x.title}</span></div></td><td>{[x.color_name,x.size_code].filter(Boolean).join(' / ')||'—'}</td><td>{x.quantity}</td><td>{money(x.unit_price)}</td><td>{money(x.line_total)}</td></tr>)}
             </tbody></table></div>

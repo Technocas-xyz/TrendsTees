@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {Check,Shirt,Tag} from 'lucide-react';
 import {ApiError,getCartQuote,savePromo,savedPromo,type ApiCartQuote} from '@/lib/api';
+import {MOCKUP_AREAS,MOCKUP_COLORS,REAL_MOCKUPS} from '@/lib/config';
 
 export const money=(n:number|string)=>'$'+Number(n).toFixed(2);
 export const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -15,18 +16,33 @@ function brightness(hex:string|null|undefined){
   return (0.299*(v>>16&255)+0.587*(v>>8&255)+0.114*(v&255))/255;
 }
 
-// Blank tee in any color with the design printed on the chest.
-// Black uses the black mockup; every other color tints the white mockup: a layer in the color, cut to the shirt
-// shape with a CSS mask, then the white shirt photo on top with "multiply" so its folds and shadows stay.
-export function ColorTee({hex,colorName,image,alt='',className=''}:{hex?:string|null;colorName?:string|null;image?:string|null;alt?:string;className?:string}){
-  const b=brightness(hex);
-  const black=(colorName||'').trim().toLowerCase()==='black'||(b!==null&&b<0.08)||(!hex&&!colorName);
+// Where the design sits on the mockup: the product's print area (config.ts) + the design's own placement
+// (scale 50-120% of the print width, vertical offset in % of the mockup height).
+export function mockStyle(product:string|undefined,scale?:number|null,offset?:number|null):React.CSSProperties{
+  const a=MOCKUP_AREAS[product||'tshirt']||MOCKUP_AREAS.tshirt;
+  return {top:(a.top+(offset??0))+'%',width:(a.width*(scale??80)/100)+'%'};
+}
+const slug=(s?:string|null)=>(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// Blank tee or hoodie in any color with the design printed on it.
+// A real photo is used when public/mockups/<file>-<color>.png is listed in REAL_MOCKUPS (config.ts). Every other color
+// tints the white photo: a layer in the color, cut to the shirt shape with a CSS mask, then the white photo on top
+// with "multiply" so its folds and shadows stay. On dark colors the "dark shirt version" of the artwork is used.
+export function ColorTee({hex,colorName,image,darkImage,product='tshirt',scale,offset,alt='',className=''}:{hex?:string|null;colorName?:string|null;image?:string|null;darkImage?:string|null;product?:string;scale?:number|null;offset?:number|null;alt?:string;className?:string}){
+  const area=MOCKUP_AREAS[product]||MOCKUP_AREAS.tshirt;
+  const color=hex||MOCKUP_COLORS.find(c=>c.name.toLowerCase()===(colorName||'').trim().toLowerCase())?.hex||null;
+  const b=brightness(color);
+  const black=slug(colorName)==='black'||(b!==null&&b<0.08)||(!color&&!colorName);
   const white=!black&&(b===null||b>0.93);
-  const tee=black?'black':'white';
-  return <span className={'ps-tee sh-tee '+tee+' '+className}>
-    {!black&&!white&&<span className="sh-tee-tint" style={{background:hex!}} aria-hidden="true"/>}
-    <img className={'ps-tee-img'+(!black&&!white?' sh-tee-shade':'')} src={'/mockups/tee-'+tee+'.png'} alt="" draggable={false}/>
-    {image?<img className="ps-tee-design" src={image} alt={alt}/>:<Shirt className="ps-tee-empty" size={26} strokeWidth={1.4} aria-hidden="true"/>}
+  const name=area.file+'-'+(black?'black':white?'white':slug(colorName));
+  const real=REAL_MOCKUPS.includes(name);
+  const tinted=!real&&!white;
+  const art=(b!==null?b<0.45:black)&&darkImage?darkImage:image;
+  const baseUrl='/mockups/'+(real?name:area.file+'-white')+'.png';
+  const cls=real&&black?'black':'white';
+  return <span className={'ps-tee sh-tee '+cls+' '+className} style={product==='hoodie'?({'--cx':'50%'} as React.CSSProperties):undefined}>
+    {tinted&&<span className="sh-tee-tint" style={{background:black?'#171717':color||'#D1D5DB',WebkitMaskImage:'url('+baseUrl+')',maskImage:'url('+baseUrl+')'}} aria-hidden="true"/>}
+    <img className={'ps-tee-img'+(tinted?' sh-tee-shade':'')} src={baseUrl} alt="" draggable={false}/>
+    {art?<img className="ps-tee-design" style={mockStyle(product,scale,offset)} src={art} alt={alt}/>:<Shirt className="ps-tee-empty" size={26} strokeWidth={1.4} aria-hidden="true"/>}
   </span>;
 }
 

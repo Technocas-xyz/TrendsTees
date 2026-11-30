@@ -38,7 +38,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
   return <main className="sh-page">
     <div className="sh-wrap">
       <Breadcrumb items={[{label:'Designs',href:'/designs'},...(api.category_slug?[{label:api.category_name||'Interest',href:'/designs?category='+encodeURIComponent(api.category_slug)}]:[]),{label:d.name}]}/>
-      {product?<Buy key={product.product_id} d={d} productId={product.product_id} productName={product.product_name} products={products} setProductId={setProductId} wished={wished} onWish={onWish} add={add} openSizeGuide={openSizeGuide}/>:
+      {product?<Buy key={product.product_id} mock={{product:product.product_type,scale:product.scale_percent,offset:product.offset_y,darkImage:d.darkImage}} d={d} productId={product.product_id} productName={product.product_name} products={products} setProductId={setProductId} wished={wished} onWish={onWish} add={add} openSizeGuide={openSizeGuide}/>:
         <div className="sh-detail">
           <div className="sh-gallery"><div className="sh-main-pic"><ColorTee image={d.image} alt={d.name}/></div></div>
           <div className="sh-buy"><h1 className="sh-title">{d.name}</h1><p className="sh-muted">This design is not available on any product yet.</p>
@@ -90,7 +90,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 }
 
 // Right column: product type, color, size, quantity, add to cart. Variants (with stock) come from GET /products/{id}/variants.
-function Buy({d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{d:ReturnType<typeof toDesign>;productId:number;productName:string;products:{product_id:number;product_name:string;starting_price:string|number|null}[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
+function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:{product_id:number;product_name:string;starting_price:string|number|null}[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
   const v=useApi(()=>getVariants(productId),'variants|'+productId);
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
   // one entry per color, in API order
@@ -122,11 +122,11 @@ function Buy({d,productId,productName,products,setProductId,wished,onWish,add,op
     <div className="sh-gallery">
       <div className="sh-thumbs" role="list" aria-label="Views">
         {shown.map(c=><button key={c.color_name} type="button" role="listitem" className={'sh-thumb'+(view==='tee'&&c.color_name===color?' on':'')} onClick={()=>pickColor(c.color_name)} aria-label={c.color_name+' tee'}>
-          <ColorTee hex={c.color_hex} colorName={c.color_name} image={d.image}/></button>)}
+          <ColorTee {...mock} hex={c.color_hex} colorName={c.color_name} image={d.image}/></button>)}
         {d.image&&<button type="button" role="listitem" className={'sh-thumb art'+(view==='art'?' on':'')} onClick={()=>setView('art')} aria-label="Artwork only"><img src={d.image} alt=""/></button>}
       </div>
       <div className="sh-main-pic">
-        {view==='art'&&d.image?<img className="sh-art" src={d.image} alt={d.name+' artwork'}/>:<ColorTee hex={colorInfo?.color_hex} colorName={color||null} image={d.image} alt={d.name+(color?' on a '+color.toLowerCase()+' '+productName.toLowerCase():'')}/>}
+        {view==='art'&&d.image?<img className="sh-art" src={d.image} alt={d.name+' artwork'}/>:<ColorTee {...mock} hex={colorInfo?.color_hex} colorName={color||null} image={d.image} alt={d.name+(color?' on a '+color.toLowerCase()+' '+productName.toLowerCase():'')}/>}
         <button type="button" className="ps-heart sh-heart" aria-pressed={wished} aria-label={(wished?'Remove from wishlist: ':'Add to wishlist: ')+d.name} onClick={()=>onWish(d.id)}>
           <Heart size={18} strokeWidth={2.2} fill={wished?'#e11d48':'none'} color={wished?'#e11d48':'#111827'}/></button>
       </div>

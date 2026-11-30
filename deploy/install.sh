@@ -200,7 +200,7 @@ cat > /etc/nginx/sites-available/trendstees <<EOF
 server {
     listen 80;
     server_name $DOMAIN;
-    client_max_body_size 20m;   # design uploads (backend limit 15 MB)
+    client_max_body_size 32m;   # design uploads (backend limit 30 MB)
 
     location /api/ {
         proxy_pass http://127.0.0.1:8000/;

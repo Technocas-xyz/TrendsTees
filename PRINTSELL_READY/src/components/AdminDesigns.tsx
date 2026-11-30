@@ -8,13 +8,15 @@ import {ArrowLeft,ChevronLeft,ChevronRight,Plus,Pencil,Search,Upload,X} from 'lu
 import {
   imageUrl,
   getAdminCategories,getActiveProducts,getAdminDesigns,getAdminDesign,createDesign,updateDesign,
-  replaceDesignImage,setDesignStatus,bulkDesignStatus,
+  replaceDesignImage,setDesignStatus,bulkDesignStatus,checkArtwork,uploadDarkImage,removeDarkImage,setPlacement,
   type ApiMe,type ApiAdminCategory,type ApiAdminDesign,type ApiAdminDesignRow,
 } from '@/lib/api';
+import {ColorTee} from './shop/ShopBits';
+import {MOCKUP_COLORS} from '@/lib/config';
 import {can,errMsg,when,label,sessionEnded,useLoad,LoadState,Thumb,AdminPager,RowMenu} from './AdminPanels';
 
 const PER_PAGE=24;
-const MAX_IMAGE=15*1024*1024;
+const MAX_IMAGE=30*1024*1024;
 const IMAGE_TYPES=['image/png','image/jpeg','image/webp'];
 const TABS:[string,string][]=[['','All'],['draft','Draft'],['published','Published'],['hidden','Hidden'],['archived','Archived']];
 // Status moves the backend allows (it checks them again)
@@ -33,7 +35,7 @@ function SourceBadge({source}:{source:string}){
 function imageProblem(file:File){
   if(!IMAGE_TYPES.includes(file.type))return 'Only PNG, JPEG or WEBP images are allowed.';
   if(file.size===0)return 'The image file is empty.';
-  if(file.size>MAX_IMAGE)return 'The image is too large. The maximum size is 15 MB.';
+  if(file.size>MAX_IMAGE)return 'The image is too large. The maximum size is 30 MB.';
   return '';
 }
 
@@ -184,8 +186,8 @@ function DesignFields({value,onChange,categories,products,disabled}:{value:Desig
 }
 
 // Drop zone + file picker with a preview on a checkerboard (so transparent PNGs are visible)
-function ImageDrop({file,onFile,disabled}:{file:File|null;onFile:(f:File|null)=>void;disabled?:boolean}){
-  const [url,setUrl]=useState(''),[error,setError]=useState(''),[over,setOver]=useState(false);
+function ImageDrop({file,onFile,onCheck,disabled}:{file:File|null;onFile:(f:File|null)=>void;onCheck?:(c:{warnings:string[];anyway:boolean})=>void;disabled?:boolean}){
+  const [url,setUrl]=useState(''),[error,setError]=useState(''),[over,setOver]=useState(false),[warnings,setWarnings]=useState<string[]>([]),[anyway,setAnyway]=useState(false);
   const input=useRef<HTMLInputElement>(null);
   useEffect(()=>{
     if(!file){setUrl('');return}
@@ -196,16 +198,20 @@ function ImageDrop({file,onFile,disabled}:{file:File|null;onFile:(f:File|null)=>
     if(!f)return;
     const problem=imageProblem(f);
     if(problem){setError(problem);onFile(null);return}
-    setError('');onFile(f);
+    setError('');onFile(f);setWarnings([]);setAnyway(false);
+    // quality check on the server (transparency, width, size); the warnings need "Upload anyway"
+    checkArtwork(f).then(r=>{setWarnings(r.warnings);onCheck?.({warnings:r.warnings,anyway:false})}).catch(e=>{if(!sessionEnded(e))setError(errMsg(e))});
   }
   return <div>
     <div className={'adm-drop'+(over?' over':'')} onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);if(!disabled)take(e.dataTransfer.files[0])}}>
-      {url?<div className="adm-checker"><img src={url} alt="Preview"/></div>:<><Upload size={34}/><strong>Drop an image here</strong><p>PNG, JPEG or WEBP, up to 15 MB.</p></>}
+      {url?<div className="adm-checker"><img src={url} alt="Preview"/></div>:<><Upload size={34}/><strong>Drop an image here</strong><p>Transparent PNG, at least 3000 px wide, is best. Up to 30 MB.</p></>}
       <button type="button" className="adm-light" disabled={disabled} onClick={()=>input.current?.click()}>{file?'Choose another file':'Choose file'}</button>
     </div>
     <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>{take(e.target.files?.[0]);e.target.value=''}}/>
     {file&&<p className="adm-muted" style={{margin:'10px 0 0'}}>{file.name} · {(file.size/1024/1024).toFixed(2)} MB</p>}
     {error&&<div className="adm-error" style={{marginTop:10}}>{error}</div>}
+    {warnings.length>0&&<div className="adm-warn" style={{marginTop:10}}><b>Artwork warnings</b><ul style={{margin:'6px 0 8px 18px'}}>{warnings.map(w=><li key={w}>{w}</li>)}</ul>
+      <label className="adm-check"><input type="checkbox" checked={anyway} onChange={e=>{setAnyway(e.target.checked);onCheck?.({warnings,anyway:e.target.checked})}}/> Upload anyway</label></div>}
   </div>;
 }
 
@@ -215,7 +221,7 @@ function AddDesign(){
   const router=useRouter();
   const categories=useLoad(getAdminCategories,'admin-categories'),products=useLoad(getActiveProducts,'active-products');
   const [value,setValue]=useState<DesignValue>({title:'',description:'',interest:'',niche:'',tags:[],productIds:[]});
-  const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[art,setArt]=useState({warnings:[] as string[],anyway:false});
   // All active products are checked by default
   useEffect(()=>{if(products.data)setValue(v=>({...v,productIds:products.data!.map(p=>p.product_id)}))},[products.data]);
 
@@ -226,8 +232,10 @@ function AddDesign(){
     if(!value.title.trim()){setError('Enter a title.');return}
     if(!value.interest){setError('Choose an interest.');return}
     if(value.productIds.length===0){setError('Choose at least one product.');return}
+    if(art.warnings.length>0&&!art.anyway){setError('The artwork has warnings. Tick "Upload anyway" to continue.');return}
     const form=new FormData();
     form.append('image',file);
+    form.append('allow_warnings',art.anyway?'true':'false');
     form.append('title',value.title.trim());
     if(value.description.trim())form.append('description',value.description.trim());
     form.append('category_id',value.niche||value.interest); // the niche if chosen, else the interest
@@ -247,7 +255,7 @@ function AddDesign(){
         <DesignFields value={value} onChange={setValue} categories={categories.data} products={products.data} disabled={!!busy}/>
       </section>
       <div className="adm-stack">
-        <section className="adm-panel"><h2>Image *</h2><ImageDrop file={file} onFile={f=>{setFile(f);setError('')}} disabled={!!busy}/></section>
+        <section className="adm-panel"><h2>Image *</h2><ImageDrop file={file} onFile={f=>{setFile(f);setArt({warnings:[],anyway:false});setError('')}} onCheck={setArt} disabled={!!busy}/></section>
         <section className="adm-panel">
           {error&&<div className="adm-error" style={{marginBottom:12}}>{error}</div>}
           {busy&&<p className="adm-muted" style={{marginTop:0}}>Uploading…</p>}
@@ -282,7 +290,7 @@ function valueOf(d:ApiAdminDesign):DesignValue{
 function EditForm({first,categories,manage}:{first:ApiAdminDesign;categories:ApiAdminCategory[];manage:boolean}){
   const [design,setDesign]=useState(first),[value,setValue]=useState(valueOf(first));
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[saved,setSaved]=useState('');
-  const input=useRef<HTMLInputElement>(null);
+  const input=useRef<HTMLInputElement>(null),darkInput=useRef<HTMLInputElement>(null);
   const code=design.public_design_code,moves=MOVES[design.design_status]||[];
   async function run(name:string,job:()=>Promise<ApiAdminDesign>,done:string){
     setBusy(name);setError('');setSaved('');
@@ -301,7 +309,22 @@ function EditForm({first,categories,manage}:{first:ApiAdminDesign;categories:Api
     const problem=imageProblem(f);
     if(problem){setError(problem);setSaved('');return}
     if(!window.confirm('Replace the image of this design with "'+f.name+'"? It goes live right away.'))return;
-    await run('image',()=>replaceDesignImage(code,f),'Image replaced.');
+    setBusy('image');setError('');
+    let allow=false;
+    try{
+      const r=await checkArtwork(f);
+      if(r.warnings.length>0){
+        if(!window.confirm('Artwork warnings:\n- '+r.warnings.join('\n- ')+'\n\nUpload anyway?')){setBusy('');return}
+        allow=true;
+      }
+    }catch(e){if(!sessionEnded(e))setError(errMsg(e));setBusy('');return}
+    await run('image',()=>replaceDesignImage(code,f,allow),'Image replaced.');
+  }
+  async function darkUpload(f:File|undefined){
+    if(!f)return;
+    const problem=imageProblem(f);
+    if(problem){setError(problem);setSaved('');return}
+    await run('dark',()=>uploadDarkImage(code,f),'Dark shirt version saved.');
   }
   async function move(newStatus:string){
     if(newStatus==='archived'&&!window.confirm('Archive this design? It will only be listed under the Archived tab.'))return;
@@ -326,9 +349,45 @@ function EditForm({first,categories,manage}:{first:ApiAdminDesign;categories:Api
         {manage&&<><input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>{replace(e.target.files?.[0]);e.target.value=''}}/>
           <button type="button" className="adm-light" style={{marginTop:12}} disabled={!!busy} onClick={()=>input.current?.click()}>{busy==='image'?'Uploading…':'Replace image'}</button></>}
       </section>
+      <section className="adm-panel"><h2>Dark shirt version <small className="adm-muted">(optional)</small></h2>
+        <p className="adm-muted" style={{marginTop:0}}>Shown on dark shirt colors (Black, Navy) and used for printing them. Without it, the main image is used.</p>
+        {design.dark_artwork_url&&<div className="adm-checker" style={{background:'#111'}}><img src={imageUrl(design.dark_artwork_url)!} alt="Dark shirt version"/></div>}
+        {manage&&<><input ref={darkInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>{darkUpload(e.target.files?.[0]);e.target.value=''}}/>
+          <div className="adm-rowactions" style={{marginTop:12}}><button type="button" className="adm-light" disabled={!!busy} onClick={()=>darkInput.current?.click()}>{busy==='dark'?'Uploading…':design.dark_artwork_url?'Replace dark version':'Upload dark version'}</button>
+          {design.dark_artwork_url&&<button type="button" className="adm-light" disabled={!!busy} onClick={()=>run('dark',()=>removeDarkImage(code),'Dark shirt version removed.')}>Remove</button>}</div></>}
+      </section>
+      <PlacementEditor design={design} manage={manage} onChange={setDesign}/>
       {manage&&moves.length>0&&<section className="adm-panel"><h2>Status</h2><div className="adm-rowactions">{moves.map(m=><button key={m} type="button" className={m==='published'?'adm-purple':'adm-light'} disabled={!!busy} onClick={()=>move(m)}>{MOVE_LABEL[m]}</button>)}</div></section>}
       {(error||saved)&&<section className="adm-panel">{error&&<div className="adm-error">{error}</div>}{saved&&<div className="adm-notice" style={{margin:0}}>{saved}</div>}</section>}
       <section className="adm-panel"><h2>Details</h2><div className="adm-fieldsview">{info.map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div></section>
     </div>
   </form>;
+}
+
+// Placement per product: scale slider and vertical offset, with a live preview on the mockup
+function PlacementEditor({design,manage,onChange}:{design:ApiAdminDesign;manage:boolean;onChange:(d:ApiAdminDesign)=>void}){
+  const enabled=design.products.filter(p=>p.is_enabled);
+  const [pid,setPid]=useState(enabled[0]?.product_id||0),[color,setColor]=useState('White');
+  const cur=enabled.find(p=>p.product_id===pid)||enabled[0];
+  const [scale,setScale]=useState(cur?Number(cur.scale_percent):80),[offset,setOffset]=useState(cur?Number(cur.offset_y):0);
+  const [busy,setBusy]=useState(false),[msg,setMsg]=useState('');
+  useEffect(()=>{if(cur){setScale(Number(cur.scale_percent));setOffset(Number(cur.offset_y))}},[cur?.product_id]);
+  if(!cur)return null;
+  const mc=MOCKUP_COLORS.find(c=>c.name===color);
+  async function save(){
+    setBusy(true);setMsg('');
+    try{onChange(await setPlacement(design.public_design_code,cur!.product_id,scale,offset));setMsg('Placement saved.')}
+    catch(e){if(!sessionEnded(e))setMsg(errMsg(e))}finally{setBusy(false)}
+  }
+  return <section className="adm-panel"><h2>Placement</h2>
+    <div className="adm-rowactions" style={{marginBottom:10}}>
+      {enabled.length>1&&<select value={cur.product_id} onChange={e=>setPid(Number(e.target.value))} aria-label="Product">{enabled.map(p=><option key={p.product_id} value={p.product_id}>{p.product_name}</option>)}</select>}
+      <select value={color} onChange={e=>setColor(e.target.value)} aria-label="Preview color">{MOCKUP_COLORS.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select>
+    </div>
+    <div style={{maxWidth:260,margin:'0 auto'}}><ColorTee product={cur.product_type} hex={mc?.hex} colorName={color} image={imageUrl(design.preview_url)} darkImage={imageUrl(design.dark_artwork_url)} scale={scale} offset={offset} alt="Placement preview"/></div>
+    <label style={{display:'block',marginTop:12}}>Size: {scale}%<input type="range" min={50} max={120} value={scale} disabled={!manage||busy} onChange={e=>setScale(Number(e.target.value))} style={{width:'100%'}}/></label>
+    <label style={{display:'block',marginTop:8}}>Vertical offset: {offset>0?'+':''}{offset}%<input type="range" min={-30} max={30} value={offset} disabled={!manage||busy} onChange={e=>setOffset(Number(e.target.value))} style={{width:'100%'}}/></label>
+    {manage&&<div className="adm-rowactions" style={{marginTop:12}}><button type="button" className="adm-purple" disabled={busy} onClick={save}>{busy?'Saving…':'Save placement'}</button><button type="button" className="adm-light" disabled={busy} onClick={()=>{setScale(80);setOffset(0)}}>Reset</button></div>}
+    {msg&&<p className="adm-muted" role="status">{msg}</p>}
+  </section>;
 }
