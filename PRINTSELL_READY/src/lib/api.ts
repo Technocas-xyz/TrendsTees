@@ -248,7 +248,8 @@ export type ApiTrackedOrder = {
   item_subtotal:string|number; discount_total:string|number; discount_name:string|null;
   shipping_total:string|number; tax_total:string|number; order_total:string|number;
   shipping_address:{recipient_name:string; city:string; country_code:string}|null;
-  items:(ApiLineItem & {unit_price:string|number; preview_url:string|null; item_status:string; public_design_code?:string|null})[];
+  carrier?:string|null; tracking_number?:string|null; tracking_url?:string|null; can_return?:boolean; return_status?:string|null;
+  items:(ApiLineItem & {unit_price:string|number; preview_url:string|null; item_status:string; public_design_code?:string|null; order_item_id?:number})[];
   status_history:{status_code:string; status_message:string|null; changed_at:string}[];
 };
 
@@ -358,6 +359,7 @@ export type ApiAdminOrder = {
   item_subtotal:string|number; discount_total:string|number; discount_name:string|null;
   shipping_total:string|number; tax_total:string|number; order_total:string|number;
   contact_email:string; customer:{user_id:number; full_name:string; email:string}|null;
+  carrier?:string|null; tracking_number?:string|null; tracking_url?:string|null;
   shipping_address:{recipient_name:string; phone_number:string; line_1:string; line_2:string|null; city:string; state_region:string; postal_code:string; country_code:string}|null;
   items:{title:string; preview_url:string|null; product_name:string|null; color_name:string|null; size_code:string|null; quantity:number; unit_price:string|number; line_total:string|number; item_status:string}[];
   payments:{payment_public_code:string; action_type:string; provider_code:string; provider_reference:string|null; currency_code:string; amount:string|number; payment_status:string; reason:string|null; processed_at:string|null}[];
@@ -366,7 +368,7 @@ export type ApiAdminOrder = {
 export function getAdminOrder(code:string) {
   return request<ApiAdminOrder>('GET', '/admin/orders/' + encodeURIComponent(code), undefined, true);
 }
-export function changeOrderStatus(code:string, body:{new_status:string; message?:string; customer_visible:boolean}) {
+export function changeOrderStatus(code:string, body:{new_status:string; message?:string; customer_visible:boolean; carrier?:string; tracking_number?:string}) {
   return request<ApiAdminOrder>('POST', '/admin/orders/' + encodeURIComponent(code) + '/status', body, true);
 }
 export function markOrderPaid(code:string) {
@@ -549,3 +551,30 @@ export function getAdminReviews(status = '', limit = 20, offset = 0) {
 }
 export function setReviewStatus(id:number, status:string) { return request<{review_id:number; status:string}>('POST', '/admin/reviews/' + id + '/status', {status}, true); }
 export function deleteReview(id:number) { return request<{deleted:number}>('DELETE', '/admin/reviews/' + id, undefined, true); }
+
+// ---- Password reset, profile, contact, newsletter, returns ----
+export function forgotPassword(email:string) { return request<{message:string}>('POST', '/auth/forgot-password', {email}); }
+export function resetPassword(token:string, password:string) { return request<{message:string}>('POST', '/auth/reset-password', {token, password}); }
+export function updateProfile(full_name:string) { return request<{full_name:string; email:string}>('PUT', '/me/profile', {full_name}, true); }
+export function changePassword(current_password:string, new_password:string) { return request<{message:string}>('POST', '/me/password', {current_password, new_password}, true); }
+export function deleteAccount(password:string) { return request<{message:string}>('POST', '/me/delete', {password}, true); }
+export function sendContact(body:{full_name:string; email:string; message:string}) { return request<{message:string}>('POST', '/contact', body); }
+export function subscribeNewsletter(email:string) { return request<{message:string}>('POST', '/newsletter', {email}); }
+export function unsubscribeNewsletter(token:string) { return request<{message:string}>('POST', '/newsletter/unsubscribe', {token}); }
+// POST /orders/returns (multipart; the order number + email prove it is the customer's order)
+export function createReturn(form:FormData) { return request<{return_id:number; status:string}>('POST', '/orders/returns', form); }
+// ---- Admin: messages, newsletter, returns (permission support.manage) ----
+export type ApiMessage = {message_id:number; full_name:string; email:string; message:string; status:string; created_at:string; replied_at:string|null};
+export function getAdminMessages(status:string, limit:number, offset:number) {
+  return request<{items:ApiMessage[]; total:number; counts:Record<string,number>}>('GET', '/admin/messages?' + new URLSearchParams({status, limit:String(limit), offset:String(offset)}).toString(), undefined, true);
+}
+export function setMessageStatus(id:number, status:'read'|'replied') { return request<{ok:boolean}>('POST', '/admin/messages/' + id + '/status', {status}, true); }
+export type ApiSubscriber = {email:string; subscribed_at:string; unsubscribed_at:string|null; unsubscribe_url:string};
+export function getAdminNewsletter(limit:number, offset:number) {
+  return request<{items:ApiSubscriber[]; total:number}>('GET', '/admin/newsletter?' + new URLSearchParams({limit:String(limit), offset:String(offset)}).toString(), undefined, true);
+}
+export type ApiReturn = {return_id:number; order_public_code:string; contact_email:string; reason:string; details:string|null; items:{title:string; quantity:number}[]; photo_url:string|null; status:string; admin_note:string|null; created_at:string; decided_at:string|null};
+export function getAdminReturns(status:string, limit:number, offset:number) {
+  return request<{items:ApiReturn[]; total:number; counts:Record<string,number>}>('GET', '/admin/returns?' + new URLSearchParams({status, limit:String(limit), offset:String(offset)}).toString(), undefined, true);
+}
+export function decideReturn(id:number, decision:'approved'|'rejected', note:string) { return request<{ok:boolean}>('POST', '/admin/returns/' + id + '/decision', {decision, note: note || undefined}, true); }

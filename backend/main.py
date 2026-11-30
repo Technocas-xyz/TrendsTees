@@ -14,12 +14,13 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
+from urllib.parse import quote_plus
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
@@ -28,6 +29,7 @@ load_dotenv()
 
 import logging
 import db_setup
+import mailer
 
 FRONTEND_ORIGINS = [
     o.strip()
@@ -1294,6 +1296,8 @@ SHIPPING_METHODS = {
     },
 }
 
+mailer.get_connection = get_connection
+
 # Simple email format check (no extra library needed)
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -1681,7 +1685,7 @@ def create_checkout(body: CheckoutBody, request: Request):
 
 
 @app.post("/checkout/{checkout_session_id}/place-order")
-def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request):
+def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request, background_tasks: BackgroundTasks):
     try:
         # Logged-in customer (None for guests)
         user = get_current_user(request)
@@ -1905,6 +1909,7 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                         (cart["cart_id"],),
                     )
 
+                    background_tasks.add_task(send_order_confirmation, code)
                     return {"order_public_code": code, "order_total": quote["total"]}
 
     except psycopg.Error as e:
@@ -1913,6 +1918,76 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
             status_code=503,
             detail="Database connection or query failed"
         )
+
+
+# ---------- Emails: small senders (run after the response, so a mail problem never breaks an order) ----------
+RETURN_WINDOW_DAYS = 30
+CARRIERS = {
+    "USPS": "https://tools.usps.com/go/TrackConfirmAction?tLabels=",
+    "UPS": "https://www.ups.com/track?tracknum=",
+    "FedEx": "https://www.fedex.com/fedextrack/?trknbr=",
+    "DHL": "https://www.dhl.com/en/express/tracking.html?AWB=",
+    "Other": None,
+}
+
+
+def tracking_link(carrier, number):
+    # Tracking page of the carrier ("Other" has no link)
+    base = CARRIERS.get(carrier or "")
+    return base + quote_plus(number) if base and number else None
+
+
+def send_welcome(email, name):
+    subject, html = mailer.welcome(name)
+    mailer.send_email(email, subject, "welcome", html)
+
+
+def load_order_for_email(code):
+    # Order, items and shipping address as plain dicts for the email templates
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT * FROM orders WHERE order_public_code = %s", (code,))
+            order = cursor.fetchone()
+            if order is None:
+                return None, [], None
+            cursor.execute(
+                """
+                SELECT item_title_snapshot AS title, quantity, line_total,
+                       design_snapshot_json ->> 'public_design_code' AS public_design_code,
+                       product_snapshot_json ->> 'color_name' AS color_name,
+                       product_snapshot_json ->> 'size_code' AS size_code
+                FROM order_items WHERE order_id = %s ORDER BY order_item_id
+                """,
+                (order["order_id"],),
+            )
+            items = cursor.fetchall()
+            cursor.execute(
+                "SELECT * FROM order_addresses WHERE order_id = %s AND address_type = 'shipping'",
+                (order["order_id"],),
+            )
+            return order, items, cursor.fetchone()
+
+
+def send_order_confirmation(code):
+    order, items, address = load_order_for_email(code)
+    if order:
+        subject, html = mailer.order_confirmation(order, items, address)
+        mailer.send_email(order["contact_email"], subject, "order_confirmation", html)
+
+
+def send_status_email(code, status):
+    order, items, _ = load_order_for_email(code)
+    if not order:
+        return
+    if status == "shipped":
+        subject, html = mailer.order_shipped(
+            code, order["contact_email"], order["carrier"], order["tracking_number"],
+            tracking_link(order["carrier"], order["tracking_number"]),
+        )
+        mailer.send_email(order["contact_email"], subject, "order_shipped", html)
+    elif status == "delivered":
+        subject, html = mailer.order_delivered(code, order["contact_email"], items)
+        mailer.send_email(order["contact_email"], subject, "order_delivered", html)
 
 
 # ---------- Order tracking ----------
@@ -1930,6 +2005,8 @@ ORDER_SQL = """
         o.shipping_total,
         o.tax_total,
         o.order_total,
+        o.carrier,
+        o.tracking_number,
         COALESCE(o.promo_code, dr.rule_name) AS discount_name
     FROM orders o
     LEFT JOIN discount_rules dr ON dr.discount_rule_id = o.applied_discount_rule_id
@@ -1952,6 +2029,7 @@ def build_order_response(cursor, order):
     cursor.execute(
         """
         SELECT
+            order_item_id,
             item_title_snapshot AS title,
             design_snapshot_json,
             product_snapshot_json,
@@ -1967,6 +2045,7 @@ def build_order_response(cursor, order):
     )
     items = [
         {
+            "order_item_id": row["order_item_id"],
             "title": row["title"],
             "preview_url": row["design_snapshot_json"].get("preview_url"),
             "public_design_code": row["design_snapshot_json"].get("public_design_code"),
@@ -1993,8 +2072,26 @@ def build_order_response(cursor, order):
     )
     history = cursor.fetchall()
 
+    # Returns: allowed on a delivered order for 30 days, one request at a time
+    cursor.execute(
+        """
+        SELECT
+            (SELECT max(changed_at) > now() - make_interval(days => %s)
+             FROM order_status_history WHERE order_id = %s AND status_code = 'delivered') AS in_window,
+            (SELECT status FROM return_requests WHERE order_id = %s ORDER BY return_id DESC LIMIT 1) AS return_status
+        """,
+        (RETURN_WINDOW_DAYS, order["order_id"], order["order_id"]),
+    )
+    ret = cursor.fetchone()
+
     return {
         "order_public_code": order["order_public_code"],
+        "carrier": order["carrier"],
+        "tracking_number": order["tracking_number"],
+        "tracking_url": tracking_link(order["carrier"], order["tracking_number"]),
+        "can_return": order["order_status"] == "delivered" and bool(ret["in_window"])
+                      and ret["return_status"] in (None, "rejected"),
+        "return_status": ret["return_status"],
         "placed_at": order["placed_at"],
         "order_status": order["order_status"],
         "payment_status": order["payment_status"],
@@ -2198,7 +2295,7 @@ def get_current_user(request):
 
 
 @app.post("/auth/signup")
-def signup(body: SignupBody, request: Request, response: Response):
+def signup(body: SignupBody, request: Request, response: Response, background_tasks: BackgroundTasks):
     # Hash first (CPU work), before opening the database transaction
     password_hash = hash_password(body.password)
 
@@ -2232,6 +2329,7 @@ def signup(body: SignupBody, request: Request, response: Response):
 
                     # Step 3: log the new user in
                     start_session(cursor, request, response, user_id)
+                    background_tasks.add_task(send_welcome, body.email, body.full_name)
                     return {"user_id": user_id, "full_name": body.full_name, "email": body.email}
 
     except psycopg.errors.UniqueViolation:
@@ -2563,6 +2661,8 @@ class OrderStatusBody(BaseModel):
     new_status: str = Field(min_length=1, max_length=30)
     message: str | None = Field(default=None, max_length=250)
     customer_visible: bool = True
+    carrier: str | None = Field(default=None, max_length=20)
+    tracking_number: str | None = Field(default=None, max_length=60)
 
 
 def has_admin_role(cursor, user_id):
@@ -3139,7 +3239,7 @@ def get_admin_order(order_public_code: str, request: Request):
 
 
 @app.post("/admin/orders/{order_public_code}/status")
-def change_order_status(order_public_code: str, body: OrderStatusBody, request: Request):
+def change_order_status(order_public_code: str, body: OrderStatusBody, request: Request, background_tasks: BackgroundTasks):
     code = order_public_code.strip().upper()
 
     try:
@@ -3172,16 +3272,24 @@ def change_order_status(order_public_code: str, body: OrderStatusBody, request: 
                             detail="Cannot move from " + old_status + " to " + new_status,
                         )
 
+                    # Shipping needs a carrier and a tracking number
+                    carrier = (body.carrier or "").strip() or None
+                    tracking_number = (body.tracking_number or "").strip() or None
+                    if new_status == "shipped" and (carrier not in CARRIERS or not tracking_number):
+                        raise HTTPException(status_code=400, detail="Choose a carrier and enter the tracking number to ship this order.")
+
                     # Step 3: save the new status (cancelled also records the time)
                     cursor.execute(
                         """
                         UPDATE orders
                         SET order_status = %s,
                             cancelled_at = CASE WHEN %s = 'cancelled' THEN now() ELSE cancelled_at END,
+                            carrier = CASE WHEN %s = 'shipped' THEN %s ELSE carrier END,
+                            tracking_number = CASE WHEN %s = 'shipped' THEN %s ELSE tracking_number END,
                             updated_at = now()
                         WHERE order_id = %s
                         """,
-                        (new_status, new_status, order["order_id"]),
+                        (new_status, new_status, new_status, carrier, new_status, tracking_number, order["order_id"]),
                     )
 
                     # Step 4: history entry (a typed message, or the default for this status)
@@ -3204,6 +3312,8 @@ def change_order_status(order_public_code: str, body: OrderStatusBody, request: 
                          "customer_visible": body.customer_visible},
                     )
 
+                    if new_status in ("shipped", "delivered"):
+                        background_tasks.add_task(send_status_email, code, new_status)
                     return build_admin_order_response(cursor, code)
 
     except psycopg.Error as e:
@@ -3310,6 +3420,521 @@ def mark_order_paid(order_public_code: str, request: Request):
             status_code=503,
             detail="Database connection or query failed"
         )
+
+
+# ---------- Password reset, profile, account delete ----------
+
+# Tries kept in memory: {key: [time, ...]}. Used for "5 per hour" limits.
+rate_hits = {}
+rate_lock = threading.Lock()
+
+
+def rate_limited(key, limit=5, seconds=3600):
+    # Counts this try. True when the key already used up its tries in the time window.
+    now = time.monotonic()
+    with rate_lock:
+        recent = [x for x in rate_hits.get(key, []) if now - x < seconds]
+        over = len(recent) >= limit
+        if not over:
+            recent.append(now)
+        rate_hits[key] = recent
+        if len(rate_hits) > 10000:
+            for k in [k for k, v in rate_hits.items() if not v or now - v[-1] >= seconds]:
+                del rate_hits[k]
+        return over
+
+
+RESET_MESSAGE = "If an account exists for that email, we have sent a link to reset the password."
+
+
+class ForgotBody(BaseModel):
+    email: Email
+
+
+class ResetBody(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.post("/auth/forgot-password")
+def forgot_password(body: ForgotBody, request: Request, background_tasks: BackgroundTasks):
+    # Same answer whether the email exists or not; 5 tries per hour per email and per IP
+    blocked_email = rate_limited(("pw-email", body.email))
+    blocked_ip = rate_limited(("pw-ip", client_ip(request) or "unknown"))
+    if blocked_email or blocked_ip:
+        return {"message": RESET_MESSAGE}
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT user_id, full_name FROM app_users WHERE lower(email) = %s AND account_status = 'active' AND deleted_at IS NULL",
+                        (body.email,),
+                    )
+                    user = cursor.fetchone()
+                    if user is not None:
+                        token = secrets.token_urlsafe(32)
+                        cursor.execute(
+                            "INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (%s, %s, now() + interval '1 hour')",
+                            (hashlib.sha256(token.encode("utf-8")).hexdigest(), user["user_id"]),
+                        )
+                        link = mailer.SITE_URL + "/reset-password?token=" + token
+                        subject, html = mailer.password_reset(user["full_name"], link)
+                        background_tasks.add_task(mailer.send_email, body.email, subject, "password_reset", html)
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+    return {"message": RESET_MESSAGE}
+
+
+@app.post("/auth/reset-password")
+def reset_password(body: ResetBody):
+    token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+    password_hash = hash_password(body.password)
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    # Single use: the row is locked, checked and marked used in this transaction
+                    cursor.execute(
+                        """
+                        SELECT user_id FROM password_resets
+                        WHERE token_hash = %s AND used_at IS NULL AND expires_at > now()
+                        FOR UPDATE
+                        """,
+                        (token_hash,),
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
+                    cursor.execute("UPDATE password_resets SET used_at = now() WHERE token_hash = %s", (token_hash,))
+                    cursor.execute(
+                        "UPDATE app_users SET password_hash = %s, updated_at = now() WHERE user_id = %s",
+                        (password_hash, row["user_id"]),
+                    )
+                    # Log out everywhere
+                    cursor.execute(
+                        "UPDATE user_sessions SET revoked_at = now(), updated_at = now() WHERE user_id = %s AND revoked_at IS NULL",
+                        (row["user_id"],),
+                    )
+                    return {"message": "Your password was changed. You can sign in now."}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+class ProfileBody(BaseModel):
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+
+
+class ChangePasswordBody(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class DeleteAccountBody(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+def require_customer(request):
+    user = get_current_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    return user
+
+
+@app.put("/me/profile")
+def update_profile(body: ProfileBody, request: Request):
+    user = require_customer(request)
+    try:
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE app_users SET full_name = %s, updated_at = now() WHERE user_id = %s",
+                (body.full_name, user["user_id"]),
+            )
+        return {"full_name": body.full_name, "email": user["email"]}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+def check_current_password(cursor, user_id, password):
+    cursor.execute("SELECT password_hash FROM app_users WHERE user_id = %s", (user_id,))
+    if not verify_password(password, cursor.fetchone()["password_hash"]):
+        raise HTTPException(status_code=400, detail="The current password is not correct.")
+
+
+@app.post("/me/password")
+def change_password(body: ChangePasswordBody, request: Request):
+    user = require_customer(request)
+    new_hash = hash_password(body.new_password)
+    keep = hashlib.sha256(request.cookies.get(SESSION_COOKIE, "").encode("utf-8")).hexdigest()
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    check_current_password(cursor, user["user_id"], body.current_password)
+                    cursor.execute(
+                        "UPDATE app_users SET password_hash = %s, updated_at = now() WHERE user_id = %s",
+                        (new_hash, user["user_id"]),
+                    )
+                    # Other devices are logged out; this one stays
+                    cursor.execute(
+                        """
+                        UPDATE user_sessions SET revoked_at = now(), updated_at = now()
+                        WHERE user_id = %s AND revoked_at IS NULL AND refresh_token_hash <> %s
+                        """,
+                        (user["user_id"], keep),
+                    )
+        return {"message": "Password changed."}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+@app.post("/me/delete")
+def delete_account(body: DeleteAccountBody, request: Request, response: Response):
+    # Personal data is removed or anonymized; old orders and reviews stay (as "Deleted user")
+    user = require_customer(request)
+    uid, email = user["user_id"], user["email"].lower()
+    fake = "deleted-%d@deleted.invalid" % uid
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    if any(r["is_staff"] for r in get_user_roles(cursor, uid)):
+                        raise HTTPException(status_code=400, detail="Staff accounts cannot be deleted here. Ask a Super Admin.")
+                    check_current_password(cursor, uid, body.password)
+                    mine = "(user_id = %s OR lower(contact_email) = %s)"
+                    cursor.execute(
+                        "UPDATE order_addresses SET recipient_name = 'Deleted user', phone_number = '-', line_1 = 'Deleted', "
+                        "line_2 = NULL, postal_code = '-' WHERE order_id IN (SELECT order_id FROM orders WHERE " + mine + ")",
+                        (uid, email),
+                    )
+                    cursor.execute("UPDATE orders SET contact_email = %s, user_id = NULL WHERE " + mine, (fake, uid, email))
+                    cursor.execute(
+                        "UPDATE checkout_sessions SET contact_email = %s, user_id = NULL, guest_shipping_address_json = NULL, "
+                        "guest_billing_address_json = NULL WHERE " + mine,
+                        (fake, uid, email),
+                    )
+                    cursor.execute("UPDATE promo_redemptions SET email = %s WHERE lower(email) = %s", (fake, email))
+                    cursor.execute(
+                        "UPDATE reviews SET reviewer_name = 'Deleted user', reviewer_email = %s, user_id = NULL "
+                        "WHERE user_id = %s OR lower(reviewer_email) = %s",
+                        (fake, uid, email),
+                    )
+                    cursor.execute("UPDATE carts SET user_id = NULL, cart_status = 'abandoned' WHERE user_id = %s", (uid,))
+                    cursor.execute("DELETE FROM newsletter_subscribers WHERE lower(email) = %s", (email,))
+                    cursor.execute("DELETE FROM contact_messages WHERE lower(email) = %s", (email,))
+                    cursor.execute("DELETE FROM email_log WHERE lower(to_email) = %s", (email,))
+                    cursor.execute("DELETE FROM password_resets WHERE user_id = %s", (uid,))
+                    cursor.execute("DELETE FROM user_sessions WHERE user_id = %s", (uid,))
+                    cursor.execute("DELETE FROM user_roles WHERE user_id = %s", (uid,))
+                    cursor.execute(
+                        "UPDATE app_users SET full_name = 'Deleted user', email = %s, password_hash = '!deleted', "
+                        "phone_number = NULL, marketing_allowed = false, account_status = 'closed', "
+                        "deleted_at = now(), updated_at = now() WHERE user_id = %s",
+                        (fake, uid),
+                    )
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=COOKIE_SECURE)
+        return {"message": "Your account was deleted."}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+# ---------- Contact form, newsletter ----------
+
+class ContactBody(BaseModel):
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    email: Email
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=3000)]
+
+
+@app.post("/contact", status_code=201)
+def send_contact_message(body: ContactBody, request: Request, background_tasks: BackgroundTasks):
+    if rate_limited(("contact", client_ip(request) or "unknown")):
+        raise HTTPException(status_code=429, detail="Too many messages. Please try again later.")
+    try:
+        with get_connection() as conn:
+            conn.execute(
+                "INSERT INTO contact_messages (full_name, email, message) VALUES (%s, %s, %s)",
+                (body.full_name, body.email, body.message),
+            )
+        subject, html = mailer.contact_autoreply(body.full_name)
+        background_tasks.add_task(mailer.send_email, body.email, subject, "contact_autoreply", html)
+        return {"message": "Thanks, we will reply soon."}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+class NewsletterBody(BaseModel):
+    email: Email
+
+
+class UnsubscribeBody(BaseModel):
+    token: str = Field(min_length=10, max_length=64)
+
+
+@app.post("/newsletter")
+def newsletter_subscribe(body: NewsletterBody, request: Request):
+    if rate_limited(("newsletter", client_ip(request) or "unknown"), limit=10):
+        raise HTTPException(status_code=429, detail="Too many tries. Please try again later.")
+    try:
+        with get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO newsletter_subscribers (email, unsubscribe_token) VALUES (%s, %s)
+                ON CONFLICT ((lower(email))) DO UPDATE SET
+                    subscribed_at = CASE WHEN newsletter_subscribers.unsubscribed_at IS NULL
+                                         THEN newsletter_subscribers.subscribed_at ELSE now() END,
+                    unsubscribed_at = NULL
+                """,
+                (body.email, secrets.token_hex(24)),
+            )
+        return {"message": "Thanks for subscribing!"}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+@app.post("/newsletter/unsubscribe")
+def newsletter_unsubscribe(body: UnsubscribeBody):
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "UPDATE newsletter_subscribers SET unsubscribed_at = COALESCE(unsubscribed_at, now()) "
+                "WHERE unsubscribe_token = %s RETURNING subscriber_id",
+                (body.token,),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="This unsubscribe link is not valid.")
+        return {"message": "You are unsubscribed."}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+@app.get("/admin/messages")
+def admin_messages(request: Request, status: str = Query(default="", max_length=10), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+    require_permission(request, "support.manage")
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT status, COUNT(*) AS n FROM contact_messages GROUP BY status")
+                counts = {r["status"]: r["n"] for r in cursor.fetchall()}
+                cursor.execute(
+                    "SELECT * FROM contact_messages WHERE (%s = '' OR status = %s) ORDER BY message_id DESC LIMIT %s OFFSET %s",
+                    (status, status, limit, offset),
+                )
+                items = cursor.fetchall()
+                return {"items": items, "total": sum(counts.values()) if not status else counts.get(status, 0), "counts": counts}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+class MessageStatusBody(BaseModel):
+    status: Literal["read", "replied"]
+
+
+@app.post("/admin/messages/{message_id}/status")
+def set_message_status(message_id: int, body: MessageStatusBody, request: Request):
+    admin = require_permission(request, "support.manage")
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        UPDATE contact_messages
+                        SET status = %s, replied_at = CASE WHEN %s = 'replied' THEN now() ELSE replied_at END
+                        WHERE message_id = %s RETURNING message_id
+                        """,
+                        (body.status, body.status, message_id),
+                    )
+                    if cursor.fetchone() is None:
+                        raise HTTPException(status_code=404, detail="Message not found")
+                    write_audit(cursor, request, admin, "message_" + body.status, message_id,
+                                "Contact message " + str(message_id) + " marked " + body.status, None, {"status": body.status},
+                                entity_type="contact_message")
+        return {"ok": True}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+@app.get("/admin/newsletter")
+def admin_newsletter(request: Request, limit: int = Query(50, ge=1, le=20000), offset: int = Query(0, ge=0)):
+    require_permission(request, "support.manage")
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT COUNT(*) AS n FROM newsletter_subscribers")
+                total = cursor.fetchone()["n"]
+                cursor.execute(
+                    "SELECT email, subscribed_at, unsubscribed_at, unsubscribe_token FROM newsletter_subscribers "
+                    "ORDER BY subscriber_id DESC LIMIT %s OFFSET %s",
+                    (limit, offset),
+                )
+                items = [
+                    dict(r, unsubscribe_url=mailer.SITE_URL + "/unsubscribe?token=" + r.pop("unsubscribe_token"))
+                    for r in cursor.fetchall()
+                ]
+                return {"items": items, "total": total}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+# ---------- Return requests ----------
+
+MAX_RETURN_PHOTO_BYTES = 5 * 1024 * 1024
+
+
+@app.post("/orders/returns", status_code=201)
+def create_return_request(
+    order_code: str = Form(max_length=40),
+    email: str = Form(max_length=320),
+    reason: Literal["misprint", "defect", "wrong_size", "other"] = Form(),
+    items: str = Form(max_length=2000),  # JSON: [{"order_item_id": 1, "quantity": 1}]
+    details: str = Form(default="", max_length=1000),
+    photo: UploadFile | None = File(default=None),
+):
+    # The customer proves the order with its number + email (same as tracking)
+    try:
+        wanted = {int(x["order_item_id"]): int(x["quantity"]) for x in json.loads(items)}
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(status_code=400, detail="Please choose the items to return.")
+    if not wanted:
+        raise HTTPException(status_code=400, detail="Please choose the items to return.")
+
+    photo_data, ext = None, None
+    if photo is not None and photo.filename:
+        photo_data = photo.file.read(MAX_RETURN_PHOTO_BYTES + 1)
+        if len(photo_data) > MAX_RETURN_PHOTO_BYTES:
+            raise HTTPException(status_code=400, detail="The photo is too large. The maximum size is 5 MB.")
+        _, ext, _ = detect_image_type(photo_data)
+
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        ORDER_SQL + " WHERE o.order_public_code = %s AND lower(o.contact_email) = lower(%s) FOR UPDATE OF o",
+                        (order_code.strip().upper(), email.strip()),
+                    )
+                    order = cursor.fetchone()
+                    if order is None:
+                        raise HTTPException(status_code=404, detail="Order not found. Check the order number and email.")
+                    info = build_order_response(cursor, order)
+                    if not info["can_return"]:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="Returns are possible for delivered orders within %d days, one request per order." % RETURN_WINDOW_DAYS,
+                        )
+                    bought = {i["order_item_id"]: i["quantity"] for i in info["items"]}
+                    chosen = []
+                    for item_id, qty in wanted.items():
+                        if item_id not in bought or qty < 1 or qty > bought[item_id]:
+                            raise HTTPException(status_code=400, detail="Invalid item or quantity.")
+                        chosen.append({"order_item_id": item_id, "quantity": qty})
+                    photo_key = None
+                    if photo_data is not None:
+                        folder = os.path.join(MEDIA_DIR, "returns")
+                        os.makedirs(folder, exist_ok=True)
+                        name = uuid.uuid4().hex + "." + ext
+                        with open(os.path.join(folder, name), "xb") as f:
+                            f.write(photo_data)
+                        photo_key = "returns/" + name
+                    cursor.execute(
+                        """
+                        INSERT INTO return_requests (order_id, reason, details, items_json, photo_key)
+                        VALUES (%s, %s, %s, %s, %s) RETURNING return_id
+                        """,
+                        (order["order_id"], reason, details.strip() or None, Jsonb(chosen), photo_key),
+                    )
+                    return {"return_id": cursor.fetchone()["return_id"], "status": "pending"}
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(status_code=400, detail="A return request already exists for this order.")
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+@app.get("/admin/returns")
+def admin_returns(request: Request, status: str = Query(default="", max_length=10), limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+    require_permission(request, "support.manage")
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT status, COUNT(*) AS n FROM return_requests GROUP BY status")
+                counts = {r["status"]: r["n"] for r in cursor.fetchall()}
+                cursor.execute(
+                    """
+                    SELECT r.return_id, r.order_id, r.reason, r.details, r.items_json, r.photo_key, r.status,
+                           r.admin_note, r.created_at, r.decided_at, o.order_public_code, o.contact_email
+                    FROM return_requests r JOIN orders o ON o.order_id = r.order_id
+                    WHERE (%s = '' OR r.status = %s)
+                    ORDER BY r.return_id DESC LIMIT %s OFFSET %s
+                    """,
+                    (status, status, limit, offset),
+                )
+                rows = cursor.fetchall()
+                cursor.execute(
+                    "SELECT order_item_id, item_title_snapshot FROM order_items WHERE order_id = ANY(%s)",
+                    ([r["order_id"] for r in rows],),
+                )
+                titles = {r["order_item_id"]: r["item_title_snapshot"] for r in cursor.fetchall()}
+                for r in rows:
+                    r["items"] = [{"title": titles.get(x["order_item_id"], "Item"), "quantity": x["quantity"]} for x in r.pop("items_json")]
+                    r["photo_url"] = "/media/" + r["photo_key"] if r["photo_key"] else None
+                    del r["order_id"], r["photo_key"]
+                return {"items": rows, "total": sum(counts.values()) if not status else counts.get(status, 0), "counts": counts}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+class ReturnDecisionBody(BaseModel):
+    decision: Literal["approved", "rejected"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/admin/returns/{return_id}/decision")
+def decide_return(return_id: int, body: ReturnDecisionBody, request: Request, background_tasks: BackgroundTasks):
+    admin = require_permission(request, "support.manage")
+    note = (body.note or "").strip() or None
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT r.return_id, r.status, o.order_public_code, o.contact_email
+                        FROM return_requests r JOIN orders o ON o.order_id = r.order_id
+                        WHERE r.return_id = %s FOR UPDATE OF r
+                        """,
+                        (return_id,),
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        raise HTTPException(status_code=404, detail="Return request not found")
+                    if row["status"] != "pending":
+                        raise HTTPException(status_code=400, detail="This request was already decided.")
+                    cursor.execute(
+                        "UPDATE return_requests SET status = %s, admin_note = %s, decided_by = %s, decided_at = now() WHERE return_id = %s",
+                        (body.decision, note, admin["user_id"], return_id),
+                    )
+                    write_audit(cursor, request, admin, "return_" + body.decision, return_id,
+                                "Return " + str(return_id) + " for order " + row["order_public_code"] + " " + body.decision,
+                                {"status": "pending"}, {"status": body.decision, "note": note}, entity_type="return")
+                    subject, html = mailer.return_decision(row["order_public_code"], body.decision == "approved", note)
+                    background_tasks.add_task(mailer.send_email, row["contact_email"], subject, "return_decision", html)
+        return {"ok": True}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
 
 
 # ---------- Roles, admin users, locations ----------

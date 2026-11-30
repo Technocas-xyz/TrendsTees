@@ -125,6 +125,12 @@ ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
 # TeePublic demo designs: ONLY on a private testing server, never on the live site
 SEED_DEMO_DESIGNS=false
 DEMO_DESIGNS_PATH=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+MAIL_FROM=
+MAIL_FROM_NAME=PrintSteez
 EOF
 fi
 chown "$APP_USER:$APP_USER" "$BE/.env" && chmod 600 "$BE/.env"

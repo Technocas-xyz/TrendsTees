@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {ArrowRight,Check,Mail,MapPin,Package,Search,Truck} from 'lucide-react';
 import {imageUrl,trackOrder,type ApiTrackedOrder} from '@/lib/api';
 import {Breadcrumb,ColorTee,errText,money} from './ShopBits';
+import {ReturnForm} from './ReturnForm';
 
 // Customer-facing steps. Each one covers one or more backend order statuses.
 const STEPS:{label:string;statuses:string[]}[]=[
@@ -45,13 +46,13 @@ export function TrackPage({initialCode='',initialEmail=''}:{initialCode?:string;
           <button className="ps-btn ps-btn-purple sh-tr-btn" type="submit" disabled={busy}><Search size={18} aria-hidden="true"/>{busy?'Searching…':'Track Order'}</button>
         </form>
       </section>
-      {order&&<OrderResult order={order}/>}
+      {order&&<OrderResult order={order} email={email.trim()}/>}
       {order&&<div className="sh-tr-after"><Link className="sh-outline-btn" href="/">Back to home</Link><Link className="ps-btn ps-btn-purple" href="/designs">Continue shopping <ArrowRight size={16} aria-hidden="true"/></Link></div>}
     </div>
   </main>;
 }
 
-function OrderResult({order}:{order:ApiTrackedOrder}){
+function OrderResult({order,email}:{order:ApiTrackedOrder;email:string}){
   const idx=stepIndex(order.order_status);
   const ship=order as ApiTrackedOrder&Shipment;
   const disc=Number(order.discount_total),shipTotal=Number(order.shipping_total);
@@ -83,6 +84,7 @@ function OrderResult({order}:{order:ApiTrackedOrder}){
         <div>{ship.carrier&&<span>Carrier: <b>{ship.carrier}</b></span>}{ship.tracking_number&&<span>Tracking number: <b>{ship.tracking_url?<a href={ship.tracking_url} target="_blank" rel="noopener noreferrer">{ship.tracking_number}</a>:ship.tracking_number}</b></span>}</div></div>}
     </section>
 
+    <ReturnForm order={order} email={email}/>
     <div className="sh-tr-cols">
       <section className="sh-card sh-tr-sec" aria-labelledby="sh-tr-items">
         <h2 id="sh-tr-items">Order Items</h2>

@@ -155,6 +155,7 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
           <section className="adm-panel"><h2>Customer</h2>
             <p className="adm-muted" style={{margin:0}}>{o.customer?<>{o.customer.full_name}<br/>{o.customer.email}</>:'Guest order'}<br/>Contact: {o.contact_email}</p>
           </section>
+          {o.tracking_number&&<section className="adm-panel"><h2>Tracking</h2><p className="adm-muted" style={{margin:0}}>{o.carrier}: {o.tracking_url?<a className="adm-titlelink" href={o.tracking_url} target="_blank" rel="noopener noreferrer">{o.tracking_number}</a>:o.tracking_number}</p></section>}
           <section className="adm-panel"><h2>Shipping address</h2>
             {o.shipping_address?<p className="adm-muted" style={{margin:0}}>{o.shipping_address.recipient_name}<br/>{o.shipping_address.line_1}{o.shipping_address.line_2&&<><br/>{o.shipping_address.line_2}</>}<br/>{o.shipping_address.city}, {o.shipping_address.state_region} {o.shipping_address.postal_code}<br/>{o.shipping_address.country_code}<br/>{o.shipping_address.phone_number}</p>:<p className="adm-muted">No address.</p>}
           </section>
@@ -166,6 +167,7 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
 
 function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdated:(o:ApiAdminOrder)=>void}){
   const moves=MOVES[order.order_status]||[];
+  const [carrier,setCarrier]=useState('USPS'),[tracking,setTracking]=useState('');
   const [next,setNext]=useState(moves[0]||''),[message,setMessage]=useState(''),[visible,setVisible]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{setNext((MOVES[order.order_status]||[])[0]||'');setMessage('');setError('')},[order.order_status]);
   const manage=can(me,'orders.manage'),canPay=can(me,'finance.manage')&&order.payment_status==='unpaid';
@@ -178,11 +180,14 @@ function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdat
     e.preventDefault();
     if(!next)return;
     if(next==='cancelled'&&!window.confirm('Cancel order '+order.order_public_code+'? This cannot be undone.'))return;
-    run(()=>changeOrderStatus(order.order_public_code,{new_status:next,message:message.trim()||undefined,customer_visible:visible}));
+    if(next==='shipped'&&!tracking.trim()){setError('Enter the tracking number to ship this order.');return}
+    run(()=>changeOrderStatus(order.order_public_code,{new_status:next,message:message.trim()||undefined,customer_visible:visible,...(next==='shipped'?{carrier,tracking_number:tracking.trim()}:{})}));
   }
   return <section className="adm-panel"><h2>Update order</h2>
     {manage&&(moves.length>0?<form className="adm-form" onSubmit={submit}>
       <label>Next status<select value={next} onChange={e=>setNext(e.target.value)}>{moves.map(m=><option key={m} value={m}>{label(m)}</option>)}</select></label>
+      {next==='shipped'&&<><label>Carrier<select value={carrier} onChange={e=>setCarrier(e.target.value)}>{['USPS','UPS','FedEx','DHL','Other'].map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+      <label>Tracking number<input type="text" required maxLength={60} value={tracking} onChange={e=>setTracking(e.target.value)}/></label></>}
       <label>Message (optional)<input type="text" maxLength={250} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Shown in the order history"/></label>
       <label className="adm-check"><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> Visible to customer</label>
       <button className="adm-purple" type="submit" disabled={busy}>{busy?'Saving…':'Update status'}</button>

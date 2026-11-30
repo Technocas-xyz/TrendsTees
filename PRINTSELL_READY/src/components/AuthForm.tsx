@@ -11,7 +11,6 @@ type Errs={name?:string;email?:string;password?:string;confirm?:string};
 const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Sign in, create account (customers) and the staff sign in. The login logic is unchanged.
-// There is no "Forgot password" link on purpose: the backend has no password reset route yet.
 export default function AuthForm({kind,next='/'}:{kind:'login'|'signup'|'admin';next?:string}) {
  const router=useRouter();const formId=useId();
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState('');
@@ -85,7 +84,7 @@ export default function AuthForm({kind,next='/'}:{kind:'login'|'signup'|'admin';
      <div className="auth-field"><label htmlFor={formId+'-pass'}>Password</label>
       <div className="auth-input"><LockKeyhole size={18} aria-hidden="true"/><input id={formId+'-pass'} type={showPassword?'text':'password'} maxLength={128} autoComplete={isSignup?'new-password':'current-password'} value={password} onChange={e=>{setPassword(e.target.value);clear('password')}} placeholder={isSignup?'Create a password':'Enter your password'} disabled={busy} aria-invalid={!!errs.password} aria-describedby={errs.password?formId+'-pass-err':isSignup?formId+'-pass-hint':undefined}/>
        <button type="button" className="auth-eye" onClick={()=>setShowPassword(s=>!s)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
-      {fe(formId+'-pass-err',errs.password)}{isSignup&&!errs.password&&<span className="auth-hint" id={formId+'-pass-hint'}>Use at least 12 characters.</span>}</div>
+      {fe(formId+'-pass-err',errs.password)}{!isSignup&&<Link className="auth-hint" href="/forgot-password">Forgot password?</Link>}{isSignup&&!errs.password&&<span className="auth-hint" id={formId+'-pass-hint'}>Use at least 12 characters.</span>}</div>
      {isSignup&&<>
       <div className="auth-strength" aria-live="polite"><div className="auth-strength-bars" aria-hidden="true">{[1,2,3,4].map(n=><span key={n} className={strengthCount>=n&&password?'on level-'+strengthCount:''}/>)}</div><small>Password strength: {password.length===0?'Not entered':strengthCount<=1?'Needs improvement':strengthCount===2?'Fair':strengthCount===3?'Good':'Strong'}</small></div>
       <div className="auth-field"><label htmlFor={formId+'-confirm'}>Confirm password</label>
