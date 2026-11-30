@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,CheckCircle2} from 'lucide-react';
-import {getShippingMethods} from '@/lib/api';
+import {getShippingMethods,sendContact} from '@/lib/api';
 import {FREE_SHIPPING_LABEL,RETURN_DAYS,SHIPS_TO,STORE_NAME} from '@/lib/config';
 import type {InfoPageSlug} from '@/lib/routes';
 import {useApi} from '@/components/home/useApi';
@@ -22,20 +22,22 @@ function ShippingTable(){
 }
 
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-// Contact form: checked in the browser; there is no backend for it yet, so nothing is sent or saved
+// Contact form: checked in the browser, then saved by POST /contact (the team gets it in Admin > Messages)
 function ContactForm(){
   const [form,setForm]=useState({name:'',email:'',message:''});
   const [errors,setErrors]=useState<Partial<Record<keyof typeof form,string>>>({});
-  const [sent,setSent]=useState(false);
+  const [sent,setSent]=useState(false),[busy,setBusy]=useState(false),[failed,setFailed]=useState('');
   const set=(k:keyof typeof form,v:string)=>{setForm(f=>({...f,[k]:v}));setErrors(e=>({...e,[k]:undefined}))};
-  function submit(e:React.FormEvent){
+  async function submit(e:React.FormEvent){
     e.preventDefault();
     const next:typeof errors={};
     if(!form.name.trim())next.name='Please enter your name.';
     if(!EMAIL.test(form.email.trim()))next.email='Please enter a valid email address.';
     if(form.message.trim().length<10)next.message='Please write a short message (at least 10 characters).';
     setErrors(next);
-    if(Object.keys(next).length===0)setSent(true);
+    if(Object.keys(next).length>0)return;
+    setBusy(true);setFailed('');
+    try{await sendContact({full_name:form.name.trim(),email:form.email.trim(),message:form.message.trim()});setSent(true)}catch(err){setFailed(err instanceof Error?err.message:'Something went wrong. Try again.')}finally{setBusy(false)}
   }
   if(sent)return <div className="pg-success" role="status"><CheckCircle2 aria-hidden="true"/><div><b>Thanks, we will reply soon.</b><p>We usually answer within 1–2 business days.</p></div></div>;
   const field=(k:keyof typeof form,label:string,input:React.ReactNode)=><label className="pg-field">{label}{input}{errors[k]&&<small id={'pg-err-'+k} role="alert">{errors[k]}</small>}</label>;
@@ -44,7 +46,8 @@ function ContactForm(){
     {field('name','Your name',<input {...common('name')} autoComplete="name" maxLength={120}/>)}
     {field('email','Email',<input {...common('email')} type="email" autoComplete="email" maxLength={254}/>)}
     {field('message','Message',<textarea {...common('message')} rows={6} maxLength={3000} placeholder="Order number (if you have one) and how we can help"/>)}
-    <button type="submit" className="ps-btn ps-btn-purple">Send message</button>
+    {failed&&<p className="error" role="alert">{failed}</p>}
+    <button type="submit" className="ps-btn ps-btn-purple" disabled={busy}>{busy?'Sending…':'Send message'}</button>
   </form>;
 }
 

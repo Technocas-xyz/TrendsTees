@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {ArrowRight,Check,Mail,MapPin,Package,Search,Truck} from 'lucide-react';
 import {imageUrl,payOrder,trackOrder,type ApiTrackedOrder} from '@/lib/api';
 import {Breadcrumb,ColorTee,errText,money} from './ShopBits';
+import {ReturnForm} from './ReturnForm';
 
 // Customer-facing steps. Each one covers one or more backend order statuses.
 const STEPS:{label:string;statuses:string[]}[]=[
@@ -86,6 +87,7 @@ function OrderResult({order,email}:{order:ApiTrackedOrder;email:string}){
         <div>{ship.carrier&&<span>Carrier: <b>{ship.carrier}</b></span>}{ship.tracking_number&&<span>Tracking number: <b>{ship.tracking_url?<a href={ship.tracking_url} target="_blank" rel="noopener noreferrer">{ship.tracking_number}</a>:ship.tracking_number}</b></span>}</div></div>}
     </section>
 
+    <ReturnForm order={order} email={email}/>
     <div className="sh-tr-cols">
       <section className="sh-card sh-tr-sec" aria-labelledby="sh-tr-items">
         <h2 id="sh-tr-items">Order Items</h2>

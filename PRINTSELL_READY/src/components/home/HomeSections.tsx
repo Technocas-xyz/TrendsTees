@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Mail,Palette,RotateCcw,Send,ShieldCheck,Truck} from 'lucide-react';
-import {getActiveProducts,getDesigns,toDesign,type ApiInterest,type DesignParams} from '@/lib/api';
+import {getActiveProducts,getDesigns,subscribeNewsletter,toDesign,type ApiInterest,type DesignParams} from '@/lib/api';
 import {COLLECTIONS,FREE_SHIPPING_LABEL,PRODUCT_TYPES,collectionHref,collectionImage,productTypeHref} from '@/lib/config';
 import {ProductCard,ProductCardSkeleton} from './ProductCard';
 import {Flame,InterestIcon} from './interestIcons';
@@ -93,15 +93,16 @@ export function WhyShop(){
   </section>;
 }
 
-// ---- Newsletter (no backend yet: the address is checked, then nothing is sent or saved) ----
+// ---- Newsletter (POST /newsletter saves the address; every subscriber gets an unsubscribe link) ----
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function Newsletter(){
   const [done,setDone]=useState(false),[email,setEmail]=useState(''),[error,setError]=useState('');
-  function subscribe(e:React.FormEvent){
+  async function subscribe(e:React.FormEvent){
     e.preventDefault();
     const value=email.trim();
     if(!EMAIL.test(value)||value.length>254){setError('Please enter a valid email address, like name@example.com.');return}
-    setError('');setDone(true);
+    setError('');
+    try{await subscribeNewsletter(value);setDone(true)}catch(err){setError(err instanceof Error?err.message:'Something went wrong. Try again.')}
   }
   return <section className="ps-news" aria-labelledby="ps-news-title">
     <svg className="ps-news-brush" viewBox="0 0 240 120" preserveAspectRatio="none" aria-hidden="true">

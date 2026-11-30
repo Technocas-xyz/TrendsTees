@@ -155,6 +155,7 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
           <section className="adm-panel"><h2>Customer</h2>
             <p className="adm-muted" style={{margin:0}}>{o.customer?<>{o.customer.full_name}<br/>{o.customer.email}</>:'Guest order'}<br/>Contact: {o.contact_email}</p>
           </section>
+          {o.tracking_number&&<section className="adm-panel"><h2>Tracking</h2><p className="adm-muted" style={{margin:0}}>{o.carrier}: {o.tracking_url?<a className="adm-titlelink" href={o.tracking_url} target="_blank" rel="noopener noreferrer">{o.tracking_number}</a>:o.tracking_number}</p></section>}
           {o.billing_address&&<section className="adm-panel"><h2>Billing address</h2><p className="adm-muted" style={{margin:0}}>{o.billing_address.recipient_name}<br/>{o.billing_address.line_1}{o.billing_address.line_2&&<><br/>{o.billing_address.line_2}</>}<br/>{o.billing_address.city}, {o.billing_address.state_region} {o.billing_address.postal_code}<br/>{o.billing_address.country_code}</p></section>}
           <section className="adm-panel"><h2>Shipping address</h2>
             {o.shipping_address?<p className="adm-muted" style={{margin:0}}>{o.shipping_address.recipient_name}<br/>{o.shipping_address.line_1}{o.shipping_address.line_2&&<><br/>{o.shipping_address.line_2}</>}<br/>{o.shipping_address.city}, {o.shipping_address.state_region} {o.shipping_address.postal_code}<br/>{o.shipping_address.country_code}<br/>{o.shipping_address.phone_number}</p>:<p className="adm-muted">No address.</p>}
@@ -167,11 +168,13 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
 
 function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdated:(o:ApiAdminOrder)=>void}){
   const moves=MOVES[order.order_status]||[];
+  const [carrier,setCarrier]=useState('USPS'),[tracking,setTracking]=useState('');
   const [next,setNext]=useState(moves[0]||''),[message,setMessage]=useState(''),[visible,setVisible]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{setNext((MOVES[order.order_status]||[])[0]||'');setMessage('');setError('')},[order.order_status]);
   const manage=can(me,'orders.manage'),canPay=can(me,'finance.manage')&&order.payment_status==='unpaid';
   const canRefund=can(me,'finance.manage')&&(order.payment_status==='paid'||order.payment_status==='partially_refunded');
   const [refundAmt,setRefundAmt]=useState(''),[refundWhy,setRefundWhy]=useState('');
+  useEffect(()=>{if(canRefund&&window.location.hash==='#refund')document.getElementById('refund')?.scrollIntoView()},[canRefund]);
   if(!manage&&!canPay&&!canRefund)return null;
   async function run(job:()=>Promise<ApiAdminOrder>){
     setBusy(true);setError('');
@@ -181,17 +184,20 @@ function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdat
     e.preventDefault();
     if(!next)return;
     if(next==='cancelled'&&!window.confirm('Cancel order '+order.order_public_code+'? This cannot be undone.'))return;
-    run(()=>changeOrderStatus(order.order_public_code,{new_status:next,message:message.trim()||undefined,customer_visible:visible}));
+    if(next==='shipped'&&!tracking.trim()){setError('Enter the tracking number to ship this order.');return}
+    run(()=>changeOrderStatus(order.order_public_code,{new_status:next,message:message.trim()||undefined,customer_visible:visible,...(next==='shipped'?{carrier,tracking_number:tracking.trim()}:{})}));
   }
   return <section className="adm-panel"><h2>Update order</h2>
     {manage&&(moves.length>0?<form className="adm-form" onSubmit={submit}>
       <label>Next status<select value={next} onChange={e=>setNext(e.target.value)}>{moves.map(m=><option key={m} value={m}>{label(m)}</option>)}</select></label>
+      {next==='shipped'&&<><label>Carrier<select value={carrier} onChange={e=>setCarrier(e.target.value)}>{['USPS','UPS','FedEx','DHL','Other'].map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+      <label>Tracking number<input type="text" required maxLength={60} value={tracking} onChange={e=>setTracking(e.target.value)}/></label></>}
       <label>Message (optional)<input type="text" maxLength={250} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Shown in the order history"/></label>
       <label className="adm-check"><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> Visible to customer</label>
       <button className="adm-purple" type="submit" disabled={busy}>{busy?'Saving…':'Update status'}</button>
     </form>:<p className="adm-muted">No further status changes are possible.</p>)}
     {canPay&&<button className="adm-light" style={{marginTop:manage?14:0}} disabled={busy} onClick={()=>{if(window.confirm('Mark order '+order.order_public_code+' as paid?'))run(()=>markOrderPaid(order.order_public_code))}}>Mark as paid</button>}
-    {canRefund&&<div className="adm-form" style={{marginTop:manage?14:0}}>
+    {canRefund&&<div id="refund" className="adm-form" style={{marginTop:manage?14:0}}>
       <label>Refund amount (empty = refund the rest)<input type="number" min="0.01" step="0.01" value={refundAmt} onChange={e=>setRefundAmt(e.target.value)} placeholder="Full"/></label>
       <label>Reason (optional)<input type="text" maxLength={150} value={refundWhy} onChange={e=>setRefundWhy(e.target.value)}/></label>
       <button className="adm-light" type="button" disabled={busy} onClick={()=>{if(window.confirm('Refund '+(refundAmt?'$'+refundAmt:'the rest of')+' order '+order.order_public_code+'? This cannot be undone.'))run(async()=>{const o=await refundOrder(order.order_public_code,{...(refundAmt?{amount:Number(refundAmt)}:{}),reason:refundWhy.trim()||undefined});setRefundAmt('');setRefundWhy('');return o})}}>Refund</button>
