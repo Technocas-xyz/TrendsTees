@@ -211,3 +211,12 @@
 .adm-pager .gap{padding:0 4px;color:#7a8399}
 .adm-table-footer .adm-pager button{width:auto;height:34px;border-radius:8px;background:#fff;color:#1b2236;padding:0 8px}
 .adm-table-footer .adm-pager button.on{background:#6937ed;color:#fff}
+
+/* Reviews admin */
+.adm-stars{color:#f59e0b;letter-spacing:1px;white-space:nowrap}
+.adm-stars i{color:#e5e7eb;font-style:normal}
+.adm-reviewtext{white-space:normal!important;max-width:320px}
+.adm-reviewtext b{display:block}
+.adm-reviewtext small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#5d667f}
+.adm-verified{display:inline-flex;align-items:center;gap:3px;color:#16803d;font-size:11px;font-weight:700}
+.adm-modalgrid select{height:42px;border:1px solid #e0e3eb;border-radius:6px;padding:0 10px;background:#fff}

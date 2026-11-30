@@ -56,6 +56,8 @@ function ColorDots({swatches}:{swatches:{name:string;hex:string|null}[]}){
 export function ProductCard({design,index=0,rating,badge,wished,onWish}:{design:Design;index?:number;rating?:Rating|null;badge?:'New'|'Bestseller';wished:boolean;onWish:(id:string)=>void}){
   const href='/designs/'+encodeURIComponent(design.id);
   const {main,alt}=pickTees(design,index);
+  // Approved reviews from GET /designs (rating_avg / rating_count), unless a rating is passed in
+  if(rating===undefined&&design.reviews>0)rating={average:design.rating,count:design.reviews};
   return <article className={'ps-card'+(alt?' has-alt':'')}>
     <div className="ps-card-pic">
       <Link href={href} className="ps-card-link" aria-label={design.name} tabIndex={-1}>

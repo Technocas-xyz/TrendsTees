@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {LayoutDashboard,ShoppingBag,Heart,LogOut,ArrowRight,Crown,MessageCircle,ShoppingCart,CircleHelp} from 'lucide-react';
+import {LayoutDashboard,ShoppingBag,Heart,LogOut,ArrowRight,Crown,MessageCircle,ShoppingCart,CircleHelp,Star} from 'lucide-react';
 import {loadCart,getMyOrders,getMyOrder,getMe,logoutCustomer,getDesign,toDesign,imageUrl,getVariants,ensureCart,addCartItem,type ApiMyOrder,type ApiTrackedOrder} from '@/lib/api';
 import type {Design} from '@/components/data';
 import {isHiddenSize} from '@/lib/config';
@@ -23,14 +23,16 @@ const statusTone=(s:string)=>s==='delivered'?'done':s==='shipped'?'ship':/cancel
 // Blank tee with the design printed on the chest (same placement as the product cards)
 function TeeThumb({url,title,size='sm'}:{url:string|null;title:string;size?:'sm'|'lg'}){return <span className={'acc-tee '+size}><img className="acc-tee-img" src="/mockups/tee-black.png" alt="" loading="lazy"/>{url&&<img className="acc-tee-art" src={url} alt={title} loading="lazy"/>}</span>}
 // One order from /me/orders/{code}, shown with the same layout as the Track Order page
-function MyOrderDetail({code}:{code:string}){const [order,setOrder]=useState<ApiTrackedOrder|null>(null),[error,setError]=useState(''),[tick,setTick]=useState(0);useEffect(()=>{let live=true;setOrder(null);setError('');getMyOrder(code).then(o=>{if(live)setOrder(o)}).catch(e=>{if(live)setError(errMsg(e))});return()=>{live=false}},[code,tick]);return <div><Link className="acc-link" href="/account/orders">← All orders</Link>{error?<div className="acc-retry"><p className="error">{error}</p><button className="outline-button" onClick={()=>setTick(x=>x+1)}>Retry</button></div>:!order?<p className="acc-muted">Loading order…</p>:<OrderDetails order={order}/>}</div>}
+function MyOrderDetail({code}:{code:string}){const [order,setOrder]=useState<ApiTrackedOrder|null>(null),[error,setError]=useState(''),[tick,setTick]=useState(0);useEffect(()=>{let live=true;setOrder(null);setError('');getMyOrder(code).then(o=>{if(live)setOrder(o)}).catch(e=>{if(live)setError(errMsg(e))});return()=>{live=false}},[code,tick]);return <div><Link className="acc-link" href="/account/orders">← All orders</Link>{error?<div className="acc-retry"><p className="error">{error}</p><button className="outline-button" onClick={()=>setTick(x=>x+1)}>Retry</button></div>:!order?<p className="acc-muted">Loading order…</p>:<>{order.order_status==='delivered'&&<ReviewItems order={order}/>}<OrderDetails order={order}/></>}</div>}
+// Delivered order: one "Write a review" link per design (opens the review form on the design page)
+function ReviewItems({order}:{order:ApiTrackedOrder}){const seen=new Set<string>();const items=order.items.filter(i=>i.public_design_code&&!seen.has(i.public_design_code)&&seen.add(i.public_design_code));if(!items.length)return null;return <section className="acc-reviewbox"><h3><Star size={17}/> How did we do?</h3><ul>{items.map(i=><li key={i.public_design_code}><TeeThumb url={imageUrl(i.preview_url)} title={i.title}/><span>{i.title}</span><Link className="acc-outline" href={'/designs/'+encodeURIComponent(i.public_design_code!)+'#write-review'}>Write a review</Link></li>)}</ul></section>}
 
 function OrderRow({o}:{o:ApiMyOrder}){
  return <div className="acc-order">
   <TeeThumb url={imageUrl(o.preview_url)} title={o.order_public_code}/>
   <div className="acc-order-main"><b>Order #{o.order_public_code}</b><span>Placed on {day(o.placed_at)}</span><span>{itemsText(o.item_count)} • {dollars(o.order_total)}</span></div>
   <div className="acc-order-status"><span className={'acc-badge '+statusTone(o.order_status)}>{statusLabel(o.order_status)}</span><Link className="acc-link" href={orderHref(o.order_public_code)}>Track Order <ArrowRight size={14}/></Link></div>
-  <Link className="acc-outline" href={orderHref(o.order_public_code)}>View Details</Link>
+  <div className="acc-order-actions">{o.order_status==='delivered'&&<Link className="acc-link" href={orderHref(o.order_public_code)}><Star size={14}/> Write a review</Link>}<Link className="acc-outline" href={orderHref(o.order_public_code)}>View Details</Link></div>
  </div>;
 }
 

@@ -7,7 +7,7 @@ import {ApiError,createCheckout,getCartQuote,getCartToken,getCities,getCountries
 import type {Shipping} from '@/components/data';
 import {FREE_SHIPPING_LABEL,RETURN_DAYS} from '@/lib/config';
 import {useApi} from '@/components/home/useApi';
-import {CheckoutSteps,ColorTee,PromoBox,errText,money} from './ShopBits';
+import {CheckoutSteps,ColorTee,PromoBox,errText,money,quoteWithPromo,usePromo} from './ShopBits';
 
 // Checkout state (server quote + address form) lives in sessionStorage so the Review & Pay step and a refresh can read it.
 // Key names are unchanged from the previous checkout pages.
@@ -64,7 +64,8 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
   // live totals for the chosen shipping method (same rules as the final quote; no address needed)
   const token=getCartToken();
   const sig=cart?cart.items.map(x=>x.cart_item_id+':'+x.quantity).join(','):'';
-  const quote=useApi(async()=>token&&cart&&cart.items.length?await getCartQuote(token,form.shippingMethod):null,'co-quote|'+sig+'|'+form.shippingMethod,true);
+  const promo=usePromo();
+  const quote=useApi(async()=>token&&cart&&cart.items.length?await quoteWithPromo(token,form.shippingMethod,promo.code):null,'co-quote|'+sig+'|'+form.shippingMethod+'|'+promo.code,true);
 
   const update=(k:keyof Shipping,v:string)=>{setForm(x=>({...x,[k]:v}));setError('');if(k==='zip'||k==='city')setErrs(e=>({...e,[k]:undefined}))};
   const pickCountry=(code:string)=>{setForm(x=>({...x,country:code,stateId:'',state:'',city:''}));setError('');setErrs({})};
@@ -91,16 +92,17 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
       const phone=form.phone.trim();
       const address={full_name:fullName,phone:phone.startsWith('+')||!country?phone:'+'+country.phone_code+' '+phone,line_1:form.address.trim(),...(form.apartment.trim()?{line_2:form.apartment.trim()}:{}),city:city.city_name,state_region:form.state,postal_code:form.zip.trim(),country_code:form.country};
       // 1) the server prices the cart and holds the quote, 2) the demo payment places the order from that quote
-      const quote=await createCheckout({cart_token:token,contact_email:form.email.trim(),shipping_method_code:form.shippingMethod,shipping_address:address});
-      const r=await placeOrder(quote.checkout_session_id,token);
+      const usePromoCode=promo.code&&!quote.data?.promoError?promo.code:'';
+      const created=await createCheckout({cart_token:token,contact_email:form.email.trim(),shipping_method_code:form.shippingMethod,shipping_address:address,...(usePromoCode?{promo_code:usePromoCode}:{})});
+      const r=await placeOrder(created.checkout_session_id,token);
       writeSession(LAST_ORDER_KEY,{code:r.order_public_code,total:Number(r.order_total),email:form.email.trim()});
-      clearSession(CHECKOUT_KEY);onOrderPlaced();router.push('/checkout/confirmation');
+      clearSession(CHECKOUT_KEY);promo.set('');onOrderPlaced();router.push('/checkout/confirmation');
       return;
     }catch(err){setError(errText(err))}
     setBusy(false);
   }
   const fieldError=(id:string,m?:string)=>m?<small className="sh-field-err" id={id} role="alert">{m}</small>:null;
-  const q=quote.data;
+  const q=quote.data?.quote;
   const items=(cart?.items||[]).map(x=>({key:String(x.cart_item_id),title:x.title,product:x.product_name,color:x.color_name,hex:x.color_hex,size:x.size_code,qty:x.quantity,total:x.line_total,image:imageUrl(x.preview_url)}));
   const count=cart?.item_count||0;
 
@@ -165,7 +167,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
             <h2 id="sh-cosum-title">Order Summary</h2>
             <p className="sh-muted">{count} {count===1?'item':'items'} designed by the PrintSteez team</p>
             {cart?<SummaryItems items={items}/>:<p className="sh-muted">Loading…</p>}
-            <PromoBox/>
+            <PromoBox token={token} method={form.shippingMethod} code={promo.code} setCode={promo.set} promoError={quote.data?.promoError} promoMessage={q?.promo_message}/>
             <div className="sh-row"><span>Subtotal ({count} {count===1?'item':'items'})</span><b>{money(q?q.subtotal:cart?.subtotal||0)}</b></div>
             {q&&Number(q.discount_total)>0&&<div className="sh-row disc"><span>{q.discount_name||'Discount'}</span><b>−{money(q.discount_total)}</b></div>}
             <div className="sh-row"><span>Shipping ({methods.data?.find(m=>m.code===form.shippingMethod)?.name.replace(' Shipping','')||'Standard'})</span><b>{q?Number(q.shipping_amount)===0?'FREE':money(q.shipping_amount):'…'}</b></div>
