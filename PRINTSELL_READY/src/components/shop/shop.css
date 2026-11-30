@@ -404,3 +404,4 @@ a.sh-stars{text-decoration:none;color:inherit}
 .sh-textarea textarea{width:100%;border:0;outline:0;font:inherit;resize:vertical;background:transparent}
 .sh-rv-actions{display:flex;align-items:center;gap:14px;margin-top:14px}
 @media(max-width:800px){.sh-reviews{padding:18px}.sh-reviews-grid{grid-template-columns:1fr;gap:20px}}
+.sh-check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}.sh-check+.sh-grid{margin-top:14px}
