@@ -83,7 +83,7 @@ export function CartPage({cart,error,retry,update,remove,onWish,wishlist}:{cart:
               <div className="sh-row"><span>Subtotal ({count} {count===1?'item':'items'})</span><b>{money(q?q.subtotal:subtotal)}</b></div>
               {q&&Number(q.discount_total)>0&&<div className="sh-row disc"><span>{q.discount_name||'Discount'}</span><b>−{money(q.discount_total)}</b></div>}
               <div className="sh-row"><span>Shipping (Standard)</span><b>{q?Number(q.shipping_amount)===0?'FREE':money(q.shipping_amount):'…'}</b></div>
-              <div className="sh-row"><span>Estimated Tax</span><b>{q?money(q.tax_total):'…'}</b></div>
+              <div className="sh-row"><span>Estimated Tax</span><b>{q?q.tax_mode==='flat'?'At checkout':money(q.tax_total):'…'}</b></div>
               <div className="sh-row total"><span>Total</span><b>{q?money(q.total):'…'}</b></div>
               <p className="sh-tiny">Faster shipping can be chosen at checkout.</p>
             </>}

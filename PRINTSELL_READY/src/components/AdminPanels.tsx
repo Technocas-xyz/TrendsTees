@@ -7,7 +7,7 @@ import {ArrowLeft,ArrowRight,ChevronLeft,ChevronRight,Search,X,Plus,Pencil,Trash
 import {pageItems} from './listing/Pagination';
 import {
   ApiError,imageUrl,
-  getAdminStats,getAdminOrders,getAdminOrder,changeOrderStatus,markOrderPaid,
+  getAdminStats,getAdminOrders,getAdminOrder,changeOrderStatus,markOrderPaid,refundOrder,
   getAdminUsers,createAdminUser,setUserRoles,setUserDisabled,
   getAdminRoles,getAdminPermissions,createRole,updateRole,deleteRole,
   getCountrySettings,setCountryShipping,
@@ -156,6 +156,7 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
             <p className="adm-muted" style={{margin:0}}>{o.customer?<>{o.customer.full_name}<br/>{o.customer.email}</>:'Guest order'}<br/>Contact: {o.contact_email}</p>
           </section>
           {o.tracking_number&&<section className="adm-panel"><h2>Tracking</h2><p className="adm-muted" style={{margin:0}}>{o.carrier}: {o.tracking_url?<a className="adm-titlelink" href={o.tracking_url} target="_blank" rel="noopener noreferrer">{o.tracking_number}</a>:o.tracking_number}</p></section>}
+          {o.billing_address&&<section className="adm-panel"><h2>Billing address</h2><p className="adm-muted" style={{margin:0}}>{o.billing_address.recipient_name}<br/>{o.billing_address.line_1}{o.billing_address.line_2&&<><br/>{o.billing_address.line_2}</>}<br/>{o.billing_address.city}, {o.billing_address.state_region} {o.billing_address.postal_code}<br/>{o.billing_address.country_code}</p></section>}
           <section className="adm-panel"><h2>Shipping address</h2>
             {o.shipping_address?<p className="adm-muted" style={{margin:0}}>{o.shipping_address.recipient_name}<br/>{o.shipping_address.line_1}{o.shipping_address.line_2&&<><br/>{o.shipping_address.line_2}</>}<br/>{o.shipping_address.city}, {o.shipping_address.state_region} {o.shipping_address.postal_code}<br/>{o.shipping_address.country_code}<br/>{o.shipping_address.phone_number}</p>:<p className="adm-muted">No address.</p>}
           </section>
@@ -171,7 +172,10 @@ function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdat
   const [next,setNext]=useState(moves[0]||''),[message,setMessage]=useState(''),[visible,setVisible]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{setNext((MOVES[order.order_status]||[])[0]||'');setMessage('');setError('')},[order.order_status]);
   const manage=can(me,'orders.manage'),canPay=can(me,'finance.manage')&&order.payment_status==='unpaid';
-  if(!manage&&!canPay)return null;
+  const canRefund=can(me,'finance.manage')&&(order.payment_status==='paid'||order.payment_status==='partially_refunded');
+  const [refundAmt,setRefundAmt]=useState(''),[refundWhy,setRefundWhy]=useState('');
+  useEffect(()=>{if(canRefund&&window.location.hash==='#refund')document.getElementById('refund')?.scrollIntoView()},[canRefund]);
+  if(!manage&&!canPay&&!canRefund)return null;
   async function run(job:()=>Promise<ApiAdminOrder>){
     setBusy(true);setError('');
     try{onUpdated(await job())}catch(e){if(!sessionEnded(e))setError(errMsg(e))}finally{setBusy(false)}
@@ -193,6 +197,11 @@ function OrderActions({me,order,onUpdated}:{me:ApiMe;order:ApiAdminOrder;onUpdat
       <button className="adm-purple" type="submit" disabled={busy}>{busy?'Saving…':'Update status'}</button>
     </form>:<p className="adm-muted">No further status changes are possible.</p>)}
     {canPay&&<button className="adm-light" style={{marginTop:manage?14:0}} disabled={busy} onClick={()=>{if(window.confirm('Mark order '+order.order_public_code+' as paid?'))run(()=>markOrderPaid(order.order_public_code))}}>Mark as paid</button>}
+    {canRefund&&<div id="refund" className="adm-form" style={{marginTop:manage?14:0}}>
+      <label>Refund amount (empty = refund the rest)<input type="number" min="0.01" step="0.01" value={refundAmt} onChange={e=>setRefundAmt(e.target.value)} placeholder="Full"/></label>
+      <label>Reason (optional)<input type="text" maxLength={150} value={refundWhy} onChange={e=>setRefundWhy(e.target.value)}/></label>
+      <button className="adm-light" type="button" disabled={busy} onClick={()=>{if(window.confirm('Refund '+(refundAmt?'$'+refundAmt:'the rest of')+' order '+order.order_public_code+'? This cannot be undone.'))run(async()=>{const o=await refundOrder(order.order_public_code,{...(refundAmt?{amount:Number(refundAmt)}:{}),reason:refundWhy.trim()||undefined});setRefundAmt('');setRefundWhy('');return o})}}>Refund</button>
+    </div>}
     {error&&<div className="adm-error" style={{marginTop:14}}>{error}</div>}
   </section>;
 }

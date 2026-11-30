@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Check,Mail,MapPin,Package,Search,Truck} from 'lucide-react';
-import {imageUrl,trackOrder,type ApiTrackedOrder} from '@/lib/api';
+import {imageUrl,payOrder,trackOrder,type ApiTrackedOrder} from '@/lib/api';
 import {Breadcrumb,ColorTee,errText,money} from './ShopBits';
 import {ReturnForm} from './ReturnForm';
 
@@ -54,6 +54,8 @@ export function TrackPage({initialCode='',initialEmail=''}:{initialCode?:string;
 
 function OrderResult({order,email}:{order:ApiTrackedOrder;email:string}){
   const idx=stepIndex(order.order_status);
+  const [payError,setPayError]=useState(''),[paying,setPaying]=useState(false);
+  async function payNow(){setPaying(true);setPayError('');try{window.location.href=(await payOrder(order.order_public_code,email)).payment_url}catch(err){setPayError(errText(err));setPaying(false)}}
   const ship=order as ApiTrackedOrder&Shipment;
   const disc=Number(order.discount_total),shipTotal=Number(order.shipping_total);
   // when each step was reached (first status-history entry that belongs to the step)
@@ -68,6 +70,7 @@ function OrderResult({order,email}:{order:ApiTrackedOrder;email:string}){
       <div><small>Status</small><span className={'sh-tr-pill'+(idx<0?' other':'')}>{idx>=0?STEPS[idx].label:niceStatus(order.order_status)}</span></div>
     </section>
 
+    {order.can_pay&&<section className="sh-card sh-tr-sec"><h2>Payment needed</h2><p className="sh-muted">This order is not paid yet. Pay now to confirm it.</p>{payError&&<p className="sh-form-err" role="alert">{payError}</p>}<button type="button" className="ps-btn ps-btn-orange" onClick={payNow} disabled={paying}>{paying?'Opening Stripe…':'Pay '+money(order.order_total)}</button></section>}
     <section className="sh-card sh-tr-sec" aria-labelledby="sh-tr-prog">
       <h2 id="sh-tr-prog">Order Progress</h2>
       {idx>=0?<ol className="sh-tl">

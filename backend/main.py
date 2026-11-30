@@ -19,6 +19,7 @@ from urllib.parse import quote_plus
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+import stripe
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -1277,6 +1278,68 @@ def delete_cart_item(cart_token: uuid.UUID, cart_item_id: int):
 # ---------- Checkout and orders ----------
 
 # Shipping methods (static for now). free_over: free when (subtotal - discount) >= this amount
+# ---------- Payments (Stripe) and tax: settings from .env ----------
+PAYMENT_MODE = os.getenv("PAYMENT_MODE", "demo").strip().lower()
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "").strip()
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+if PAYMENT_MODE == "stripe" and not STRIPE_SECRET_KEY:
+    print("PAYMENT_MODE=stripe but STRIPE_SECRET_KEY is empty: using demo payments")
+    PAYMENT_MODE = "demo"
+if PAYMENT_MODE != "stripe":
+    PAYMENT_MODE = "demo"
+stripe.api_key = STRIPE_SECRET_KEY
+
+TAX_MODE = "flat" if os.getenv("TAX_MODE", "none").strip().lower() == "flat" else "none"
+try:
+    TAX_RATES = {k.upper(): v for k, v in json.loads(os.getenv("TAX_RATES_JSON") or "{}").items()}
+except (ValueError, AttributeError):
+    print("TAX_RATES_JSON is not valid JSON: tax is off")
+    TAX_MODE, TAX_RATES = "none", {}
+
+
+def start_stripe_payment(cursor, order_id, order_code, total, email):
+    # Creates a Stripe Checkout Session for the SERVER total and a pending charge row; returns the pay URL.
+    # An older unpaid session of this order is marked cancelled (retry after a failed/cancelled payment).
+    base = FRONTEND_ORIGINS[0].rstrip("/")
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            client_reference_id=order_code,
+            customer_email=email,
+            line_items=[{
+                "quantity": 1,
+                "price_data": {
+                    "currency": "usd",
+                    "unit_amount": int(total * 100),
+                    "product_data": {"name": "TrendsTees order " + order_code},
+                },
+            }],
+            payment_intent_data={"metadata": {"order_code": order_code}},
+            metadata={"order_code": order_code},
+            success_url=base + "/track-order?code=" + order_code + "&email=" + quote_plus(email) + "&paid=1",
+            cancel_url=base + "/track-order?code=" + order_code + "&email=" + quote_plus(email),
+        )
+    except stripe.StripeError as e:
+        print("STRIPE ERROR:", repr(e))
+        raise HTTPException(status_code=502, detail="Could not start the payment. Please try again.")
+    cursor.execute(
+        """
+        UPDATE payments SET payment_status = 'cancelled', updated_at = now()
+        WHERE order_id = %s AND action_type = 'charge' AND payment_status = 'pending'
+        """,
+        (order_id,),
+    )
+    cursor.execute(
+        """
+        INSERT INTO payments
+            (order_id, action_type, provider_code, provider_reference, currency_code, amount, payment_status)
+        VALUES (%s, 'charge', 'stripe', %s, 'USD', %s, 'pending')
+        """,
+        (order_id, session.id, total),
+    )
+    return session.url
+
+
 SHIPPING_METHODS = {
     "standard": {
         "code": "standard",
@@ -1320,6 +1383,7 @@ class CheckoutBody(BaseModel):
     shipping_method_code: Literal["standard", "express"]
     shipping_address: ShippingAddress
     promo_code: str | None = Field(default=None, max_length=40)
+    billing_address: ShippingAddress | None = None  # None = billing same as shipping
 
 
 class PlaceOrderBody(BaseModel):
@@ -1366,7 +1430,25 @@ def check_promo(cursor, code, subtotal, email=None, lock=False):
     return promo
 
 
-def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, email=None, lock_promo=False):
+def tax_rate_for(cursor, country_code, state_region):
+    # Flat sales tax: TAX_MODE=flat and a rate for the US state in TAX_RATES_JSON, else 0
+    if TAX_MODE != "flat" or not state_region or (country_code or "").upper() != "US":
+        return Decimal("0")
+    cursor.execute(
+        """
+        SELECT state_code FROM states
+        WHERE country_code = 'US' AND (lower(state_code) = lower(%s) OR lower(state_name) = lower(%s))
+        LIMIT 1
+        """,
+        (state_region.strip(), state_region.strip()),
+    )
+    row = cursor.fetchone()
+    rate = TAX_RATES.get(row["state_code"].upper()) if row else None
+    return Decimal(str(rate)) if rate else Decimal("0")
+
+
+def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, email=None, lock_promo=False,
+                    country_code=None, state_region=None):
     method = SHIPPING_METHODS[shipping_method_code]
 
     # Step 1: cart items with CURRENT prices (items saved for later are not ordered)
@@ -1486,8 +1568,8 @@ def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, emai
     if method["free_over"] is not None and (subtotal - discount) >= method["free_over"]:
         shipping = Decimal("0.00")
 
-    # Step 5: tax is 0 for now, then the total
-    tax = Decimal("0.00")
+    # Step 5: tax on items minus discount (0 unless TAX_MODE=flat and the state has a rate), then the total
+    tax = money((subtotal - discount) * tax_rate_for(cursor, country_code, state_region))
     total = subtotal - discount + shipping + tax
 
     # Step 6: delivery window = today + longest production time + shipping days
@@ -1525,6 +1607,7 @@ def get_cart_quote(
     cart_token: uuid.UUID,
     shipping_method_code: Literal["standard", "express"] = "standard",
     promo_code: str | None = Query(default=None, max_length=40),
+    state: str | None = Query(default=None, max_length=100),
 ):
     # Order summary for the cart page: the same calculate_quote() that POST /checkout uses (discounts,
     # free shipping over the threshold, tax, delivery window), but read-only: nothing is saved and no
@@ -1540,7 +1623,8 @@ def get_cart_quote(
                 if cart is None:
                     raise HTTPException(status_code=404, detail="Cart not found")
 
-                quote = calculate_quote(cursor, cart["cart_id"], shipping_method_code, promo_code)
+                quote = calculate_quote(cursor, cart["cart_id"], shipping_method_code, promo_code,
+                                        country_code="US", state_region=state)
                 method = SHIPPING_METHODS[shipping_method_code]
                 return {
                     "shipping_method_code": shipping_method_code,
@@ -1552,6 +1636,8 @@ def get_cart_quote(
                     "promo_message": quote["promo_message"],
                     "shipping_amount": quote["shipping_amount"],
                     "tax_total": quote["tax_total"],
+                    "tax_mode": TAX_MODE,
+                    "payment_mode": PAYMENT_MODE,
                     "total": quote["total"],
                     "estimated_delivery_start": quote["estimated_delivery_start"],
                     "estimated_delivery_end": quote["estimated_delivery_end"],
@@ -1596,10 +1682,16 @@ def create_checkout(body: CheckoutBody, request: Request):
 
                     # Step 2: the address must be real (country, state, city); saves the proper names
                     validate_shipping_address(cursor, address)
+                    billing = None
+                    if body.billing_address is not None:
+                        billing = body.billing_address.model_dump()
+                        billing["country_code"] = billing["country_code"].upper()
+                        validate_shipping_address(cursor, billing)
 
                     # Step 3: calculate the quote (also rejects an empty cart)
                     quote = calculate_quote(
-                        cursor, cart["cart_id"], body.shipping_method_code, body.promo_code, body.contact_email
+                        cursor, cart["cart_id"], body.shipping_method_code, body.promo_code, body.contact_email,
+                        country_code=address["country_code"], state_region=address["state_region"],
                     )
 
                     # Step 3: older open/ready sessions for this cart are no longer valid
@@ -1620,9 +1712,10 @@ def create_checkout(body: CheckoutBody, request: Request):
                              shipping_method_code, shipping_amount,
                              estimated_delivery_start, estimated_delivery_end,
                              item_subtotal, discount_total, tax_total, checkout_total,
-                             checkout_status, quote_expires_at, applied_discount_rule_id, promo_code)
+                             checkout_status, quote_expires_at, applied_discount_rule_id, promo_code,
+                             billing_address_json)
                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                'ready', now() + interval '30 minutes', %s, %s)
+                                'ready', now() + interval '30 minutes', %s, %s, %s)
                         RETURNING checkout_session_id, quote_expires_at
                         """,
                         (
@@ -1640,6 +1733,7 @@ def create_checkout(body: CheckoutBody, request: Request):
                             quote["total"],
                             quote["discount_rule_id"],
                             quote["promo_code"],
+                            Jsonb(billing) if billing else None,
                         ),
                     )
                     session = cursor.fetchone()
@@ -1671,6 +1765,7 @@ def create_checkout(body: CheckoutBody, request: Request):
                         "shipping_amount": quote["shipping_amount"],
                         "tax_total": quote["tax_total"],
                         "total": quote["total"],
+                        "payment_mode": PAYMENT_MODE,
                         "estimated_delivery_start": quote["estimated_delivery_start"],
                         "estimated_delivery_end": quote["estimated_delivery_end"],
                         "quote_expires_at": session["quote_expires_at"],
@@ -1716,6 +1811,7 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                             checkout_session_id,
                             contact_email,
                             guest_shipping_address_json,
+                            billing_address_json,
                             shipping_method_code,
                             promo_code,
                             checkout_total,
@@ -1752,12 +1848,16 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                     quote = calculate_quote(
                         cursor, cart["cart_id"], session["shipping_method_code"],
                         session["promo_code"], session["contact_email"], lock_promo=True,
+                        country_code=session["guest_shipping_address_json"]["country_code"],
+                        state_region=session["guest_shipping_address_json"]["state_region"],
                     )
                     if quote["total"] != session["checkout_total"]:
                         raise HTTPException(
                             status_code=409,
                             detail="Prices changed, please review your order again"
                         )
+
+                    use_stripe = PAYMENT_MODE == "stripe"
 
                     # Step 5: create the order with a random public code (retry if taken)
                     alphabet = string.ascii_uppercase + string.digits
@@ -1773,7 +1873,7 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                                  applied_discount_rule_id, applied_discount_type,
                                  promo_code_id, promo_code)
                             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                    'confirmed', 'paid', %s, %s, %s, %s)
+                                    %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (order_public_code) DO NOTHING
                             RETURNING order_id
                             """,
@@ -1787,6 +1887,8 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                                 quote["shipping_amount"],
                                 quote["tax_total"],
                                 quote["total"],
+                                "payment_pending" if use_stripe else "confirmed",
+                                "unpaid" if use_stripe else "paid",
                                 quote["discount_rule_id"],
                                 quote["discount_type"],
                                 quote["promo_id"],
@@ -1869,27 +1971,58 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                         ),
                     )
 
-                    # Step 8: demo payment record. The demo payment always succeeds, so the charge is
-                    # successful, the order is paid and its status is confirmed.
+                    # Billing address: the same as shipping unless the customer entered another one
+                    billing = session["billing_address_json"] or address
                     cursor.execute(
                         """
-                        INSERT INTO payments
-                            (order_id, action_type, provider_code, currency_code,
-                             amount, payment_status, processed_at)
-                        VALUES (%s, 'charge', 'demo', 'USD', %s, 'successful', now())
+                        INSERT INTO order_addresses
+                            (order_id, address_type, recipient_name, phone_number,
+                             line_1, line_2, city, state_region, postal_code, country_code)
+                        VALUES (%s, 'billing', %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (order_id, quote["total"]),
+                        (
+                            order_id,
+                            billing["full_name"],
+                            billing["phone"],
+                            billing["line_1"],
+                            billing.get("line_2"),
+                            billing["city"],
+                            billing["state_region"],
+                            billing["postal_code"],
+                            billing["country_code"],
+                        ),
                     )
 
-                    # Step 9: status history: order placed, then payment received (confirmed)
+                    # Step 8: payment record + status history
                     cursor.execute(
                         """
                         INSERT INTO order_status_history (order_id, status_code, status_message)
-                        VALUES (%s, 'payment_pending', 'Order placed.'),
-                               (%s, 'confirmed', 'Payment received. Your order is confirmed.')
+                        VALUES (%s, 'payment_pending', 'Order placed.')
                         """,
-                        (order_id, order_id),
+                        (order_id,),
                     )
+                    payment_url = None
+                    if use_stripe:
+                        # Real payment: the order waits for the Stripe webhook; the customer pays on Stripe
+                        payment_url = start_stripe_payment(cursor, order_id, code, quote["total"], session["contact_email"])
+                    else:
+                        # Demo payment always succeeds: charge successful, order paid and confirmed
+                        cursor.execute(
+                            """
+                            INSERT INTO payments
+                                (order_id, action_type, provider_code, currency_code,
+                                 amount, payment_status, processed_at)
+                            VALUES (%s, 'charge', 'demo', 'USD', %s, 'successful', now())
+                            """,
+                            (order_id, quote["total"]),
+                        )
+                        cursor.execute(
+                            """
+                            INSERT INTO order_status_history (order_id, status_code, status_message)
+                            VALUES (%s, 'confirmed', 'Payment received. Your order is confirmed.')
+                            """,
+                            (order_id,),
+                        )
 
                     # Step 10: close the checkout session and convert the cart
                     cursor.execute(
@@ -1909,8 +2042,9 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                         (cart["cart_id"],),
                     )
 
-                    background_tasks.add_task(send_order_confirmation, code)
-                    return {"order_public_code": code, "order_total": quote["total"]}
+                    if not use_stripe:
+                        background_tasks.add_task(send_order_confirmation, code)
+                    return {"order_public_code": code, "order_total": quote["total"], "payment_url": payment_url}
 
     except psycopg.Error as e:
         print("DATABASE ERROR:", repr(e))
@@ -2101,6 +2235,8 @@ def build_order_response(cursor, order):
         "shipping_total": order["shipping_total"],
         "tax_total": order["tax_total"],
         "order_total": order["order_total"],
+        "can_pay": PAYMENT_MODE == "stripe" and order["order_status"] == "payment_pending"
+                   and order["payment_status"] == "unpaid",
         "shipping_address": shipping_address,
         "items": items,
         "status_history": history,
@@ -2809,6 +2945,16 @@ def build_admin_order_response(cursor, order_public_code):
         (order["order_id"],),
     )
     result["shipping_address"] = cursor.fetchone()
+    cursor.execute(
+        """
+        SELECT recipient_name, phone_number, line_1, line_2, city,
+               state_region, postal_code, country_code
+        FROM order_addresses
+        WHERE order_id = %s AND address_type = 'billing'
+        """,
+        (order["order_id"],),
+    )
+    result["billing_address"] = cursor.fetchone()
 
     # Payments
     cursor.execute(
@@ -3420,6 +3566,262 @@ def mark_order_paid(order_public_code: str, request: Request):
             status_code=503,
             detail="Database connection or query failed"
         )
+
+
+# ---------- Stripe: pay again, webhook, refund ----------
+
+class PayAgainBody(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+    email: str = Field(min_length=1, max_length=320)
+
+
+@app.post("/orders/pay")
+def pay_order_again(body: PayAgainBody):
+    # Retry after a failed or cancelled payment: a new Stripe Checkout Session for the same unpaid order
+    if PAYMENT_MODE != "stripe":
+        raise HTTPException(status_code=400, detail="Online payment is not enabled")
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT order_id, order_public_code, order_total, order_status, payment_status, contact_email
+                        FROM orders
+                        WHERE order_public_code = %s AND lower(contact_email) = lower(%s)
+                        FOR UPDATE
+                        """,
+                        (body.code.strip().upper(), body.email.strip()),
+                    )
+                    order = cursor.fetchone()
+                    if order is None:
+                        raise HTTPException(status_code=404, detail="Order not found. Check the order number and email.")
+                    if order["order_status"] != "payment_pending" or order["payment_status"] != "unpaid":
+                        raise HTTPException(status_code=400, detail="This order does not need a payment")
+                    url = start_stripe_payment(
+                        cursor, order["order_id"], order["order_public_code"],
+                        order["order_total"], order["contact_email"],
+                    )
+                    return {"payment_url": url}
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+
+
+def stripe_mark_paid(cursor, session):
+    # checkout.session.completed with payment_status "paid": order paid + confirmed (safe to run twice)
+    code = (session.get("client_reference_id") or "").upper()
+    cursor.execute(
+        "SELECT order_id, order_status, payment_status, order_total FROM orders WHERE order_public_code = %s FOR UPDATE",
+        (code,),
+    )
+    order = cursor.fetchone()
+    if order is None or order["payment_status"] != "unpaid":
+        return None
+    if session.get("amount_total") != int(order["order_total"] * 100):
+        print("STRIPE: amount mismatch for order", code)
+        return None
+    intent = session.get("payment_intent")
+    cursor.execute(
+        """
+        UPDATE payments
+        SET payment_status = 'successful', provider_reference = %s, processed_at = now(), updated_at = now()
+        WHERE order_id = %s AND action_type = 'charge' AND provider_reference = %s
+        """,
+        (intent, order["order_id"], session["id"]),
+    )
+    if cursor.rowcount == 0:
+        cursor.execute(
+            """
+            INSERT INTO payments
+                (order_id, action_type, provider_code, provider_reference, currency_code, amount, payment_status)
+            VALUES (%s, 'charge', 'stripe', %s, 'USD', %s, 'successful')
+            ON CONFLICT (provider_reference) DO NOTHING
+            """,
+            (order["order_id"], intent, order["order_total"]),
+        )
+    new_status = "confirmed" if order["order_status"] == "payment_pending" else order["order_status"]
+    cursor.execute(
+        "UPDATE orders SET payment_status = 'paid', order_status = %s, updated_at = now() WHERE order_id = %s",
+        (new_status, order["order_id"]),
+    )
+    cursor.execute(
+        """
+        INSERT INTO order_status_history (order_id, status_code, status_message)
+        VALUES (%s, %s, 'Payment received. Your order is confirmed.')
+        """,
+        (order["order_id"], new_status),
+    )
+    return code
+
+
+def stripe_payment_problem(cursor, code, message, session_id=None):
+    # Failed / expired payment: the order stays payment_pending so the customer can pay again
+    cursor.execute(
+        "SELECT order_id, payment_status FROM orders WHERE order_public_code = %s FOR UPDATE",
+        ((code or "").upper(),),
+    )
+    order = cursor.fetchone()
+    if order is None or order["payment_status"] != "unpaid":
+        return
+    if session_id:
+        cursor.execute(
+            """
+            UPDATE payments SET payment_status = 'cancelled', updated_at = now()
+            WHERE order_id = %s AND provider_reference = %s AND payment_status = 'pending'
+            """,
+            (order["order_id"], session_id),
+        )
+    cursor.execute(
+        "INSERT INTO order_status_history (order_id, status_code, status_message) VALUES (%s, 'payment_pending', %s)",
+        (order["order_id"], message),
+    )
+
+
+@app.post("/payments/stripe/webhook")
+async def stripe_webhook(request: Request, background_tasks: BackgroundTasks):
+    if not STRIPE_WEBHOOK_SECRET:
+        raise HTTPException(status_code=503, detail="Webhook is not configured")
+    payload = await request.body()
+    try:
+        event = stripe.Webhook.construct_event(
+            payload, request.headers.get("stripe-signature", ""), STRIPE_WEBHOOK_SECRET
+        )
+    except (ValueError, stripe.SignatureVerificationError):
+        raise HTTPException(status_code=400, detail="Invalid signature")
+
+    # Signature is verified: read the event as plain JSON
+    event = json.loads(payload)
+    kind = event["type"]
+    obj = event["data"]["object"]
+    try:
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+                        if obj.get("payment_status") == "paid":
+                            paid_code = stripe_mark_paid(cursor, obj)
+                            if paid_code:
+                                background_tasks.add_task(send_order_confirmation, paid_code)
+                    elif kind in ("checkout.session.expired", "checkout.session.async_payment_failed"):
+                        stripe_payment_problem(
+                            cursor, obj.get("client_reference_id"),
+                            "Payment was not completed. You can try again.", obj.get("id"),
+                        )
+                    elif kind == "payment_intent.payment_failed":
+                        stripe_payment_problem(
+                            cursor, (obj.get("metadata") or {}).get("order_code"),
+                            "Payment failed. You can try again.",
+                        )
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
+    return {"received": True}
+
+
+class RefundBody(BaseModel):
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)  # None = refund the rest
+    reason: str | None = Field(default=None, max_length=150)
+
+
+@app.post("/admin/orders/{order_public_code}/refund")
+def refund_order(order_public_code: str, body: RefundBody, request: Request):
+    code = order_public_code.strip().upper()
+    try:
+        admin = require_permission(request, "finance.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT order_id, order_status, payment_status, order_total
+                        FROM orders WHERE order_public_code = %s FOR UPDATE
+                        """,
+                        (code,),
+                    )
+                    order = cursor.fetchone()
+                    if order is None:
+                        raise HTTPException(status_code=404, detail="Order not found")
+                    if order["payment_status"] not in ("paid", "partially_refunded"):
+                        raise HTTPException(status_code=400, detail="Only a paid order can be refunded")
+
+                    cursor.execute(
+                        """
+                        SELECT payment_id, provider_code, provider_reference
+                        FROM payments
+                        WHERE order_id = %s AND action_type = 'charge' AND payment_status = 'successful'
+                        ORDER BY payment_id DESC LIMIT 1
+                        """,
+                        (order["order_id"],),
+                    )
+                    charge = cursor.fetchone()
+                    if charge is None:
+                        raise HTTPException(status_code=400, detail="No successful payment found")
+                    cursor.execute(
+                        """
+                        SELECT COALESCE(SUM(amount), 0) AS refunded
+                        FROM payments
+                        WHERE order_id = %s AND action_type = 'refund' AND payment_status = 'successful'
+                        """,
+                        (order["order_id"],),
+                    )
+                    remaining = order["order_total"] - cursor.fetchone()["refunded"]
+                    amount = money(body.amount) if body.amount is not None else remaining
+                    if amount <= 0 or amount > remaining:
+                        raise HTTPException(status_code=400, detail="Refund must be between 0.01 and " + str(remaining))
+
+                    # Money back through Stripe (demo payments have nothing to send)
+                    refund_ref = None
+                    if charge["provider_code"] == "stripe":
+                        try:
+                            refund = stripe.Refund.create(
+                                payment_intent=charge["provider_reference"],
+                                amount=int(amount * 100),
+                                idempotency_key="refund-" + secrets.token_hex(8),
+                            )
+                        except stripe.StripeError as e:
+                            print("STRIPE ERROR:", repr(e))
+                            raise HTTPException(status_code=502, detail="Stripe refused the refund: " + str(e.user_message or e))
+                        refund_ref = refund.id
+                    cursor.execute(
+                        """
+                        INSERT INTO payments
+                            (order_id, parent_payment_id, action_type, provider_code, provider_reference,
+                             currency_code, amount, payment_status, reason)
+                        VALUES (%s, %s, 'refund', %s, %s, 'USD', %s, 'successful', %s)
+                        """,
+                        (order["order_id"], charge["payment_id"], charge["provider_code"], refund_ref,
+                         amount, (body.reason or "").strip() or None),
+                    )
+
+                    full = amount == remaining
+                    new_payment = "refunded" if full else "partially_refunded"
+                    new_status = "refunded" if full else order["order_status"]
+                    cursor.execute(
+                        "UPDATE orders SET payment_status = %s, order_status = %s, updated_at = now() WHERE order_id = %s",
+                        (new_payment, new_status, order["order_id"]),
+                    )
+                    cursor.execute(
+                        """
+                        INSERT INTO order_status_history
+                            (order_id, status_code, status_message, is_customer_visible, changed_by_user_id)
+                        VALUES (%s, %s, %s, true, %s)
+                        """,
+                        (order["order_id"], new_status,
+                         ("Your order was refunded." if full else "A partial refund of $" + str(amount) + " was issued."),
+                         admin["user_id"]),
+                    )
+                    write_audit(
+                        cursor, request, admin, "order_refunded", order["order_id"],
+                        "Order " + code + " refunded $" + str(amount),
+                        {"payment_status": order["payment_status"], "order_status": order["order_status"]},
+                        {"payment_status": new_payment, "order_status": new_status,
+                         "amount": str(amount), "reason": body.reason},
+                    )
+                    return build_admin_order_response(cursor, code)
+    except psycopg.Error as e:
+        print("DATABASE ERROR:", repr(e))
+        raise HTTPException(status_code=503, detail="Database connection or query failed")
 
 
 # ---------- Password reset, profile, account delete ----------

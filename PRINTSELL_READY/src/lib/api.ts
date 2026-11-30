@@ -206,11 +206,12 @@ export function getShippingMethods() {
 }
 
 // GET /cart/{token}/quote: the server's order summary for the cart page (same rules as checkout, nothing saved, no address)
-export type ApiCartQuote = ApiTotalsBase & {shipping_method_code:string; free_over:string|number|null; estimated_delivery_start:string|null; estimated_delivery_end:string|null};
+export type ApiCartQuote = ApiTotalsBase & {shipping_method_code:string; free_over:string|number|null; estimated_delivery_start:string|null; estimated_delivery_end:string|null; tax_mode?:string; payment_mode?:string};
 type ApiTotalsBase = {subtotal:string|number; discount_total:string|number; discount_name:string|null; shipping_amount:string|number; tax_total:string|number; total:string|number; promo_code?:string|null; promo_message?:string|null};
 // promoCode: optional; an invalid code makes the API answer 400 with the reason
-export function getCartQuote(token:string, shippingMethod = 'standard', promoCode = '') {
-  return get<ApiCartQuote>('/cart/' + encodeURIComponent(token) + '/quote?shipping_method_code=' + encodeURIComponent(shippingMethod) + (promoCode ? '&promo_code=' + encodeURIComponent(promoCode) : ''));
+// state: shipping state (name or code), only used for the tax line when TAX_MODE=flat
+export function getCartQuote(token:string, shippingMethod = 'standard', promoCode = '', state = '') {
+  return get<ApiCartQuote>('/cart/' + encodeURIComponent(token) + '/quote?shipping_method_code=' + encodeURIComponent(shippingMethod) + (promoCode ? '&promo_code=' + encodeURIComponent(promoCode) : '') + (state ? '&state=' + encodeURIComponent(state) : ''));
 }
 
 // Fields shown for an item on the payment and tracking pages (quote and order items both have them)
@@ -225,12 +226,13 @@ export type ApiTotals = {
 };
 // POST /checkout
 export type ApiQuote = ApiTotals & {
-  checkout_session_id:number; items:ApiQuoteItem[];
+  checkout_session_id:number; items:ApiQuoteItem[]; payment_mode?:string;
   estimated_delivery_start:string|null; estimated_delivery_end:string|null; quote_expires_at:string;
 };
+type ApiAddressBody = {full_name:string; phone:string; line_1:string; line_2?:string; city:string; state_region:string; postal_code:string; country_code:string};
 export type ApiCheckoutBody = {
   cart_token:string; contact_email:string; shipping_method_code:string; promo_code?:string;
-  shipping_address:{full_name:string; phone:string; line_1:string; line_2?:string; city:string; state_region:string; postal_code:string; country_code:string};
+  shipping_address:ApiAddressBody; billing_address?:ApiAddressBody; // no billing_address = same as shipping
 };
 
 export function createCheckout(body:ApiCheckoutBody) {
@@ -239,20 +241,24 @@ export function createCheckout(body:ApiCheckoutBody) {
 
 // POST /checkout/{id}/place-order. 400 = quote expired or already used, 409 = prices changed
 export function placeOrder(checkoutSessionId:number, cartToken:string) {
-  return request<{order_public_code:string; order_total:string|number}>('POST', '/checkout/' + checkoutSessionId + '/place-order', {cart_token: cartToken}, true); // cookie: a logged-in customer's order shows up in My Orders
+  return request<{order_public_code:string; order_total:string|number; payment_url:string|null}>('POST', '/checkout/' + checkoutSessionId + '/place-order', {cart_token: cartToken}, true); // cookie: a logged-in customer's order shows up in My Orders
 }
 
 // GET /orders/track. Note the order totals use different names than the quote (item_subtotal, shipping_total, order_total)
 export type ApiTrackedOrder = {
   order_public_code:string; placed_at:string; order_status:string; payment_status:string;
   item_subtotal:string|number; discount_total:string|number; discount_name:string|null;
-  shipping_total:string|number; tax_total:string|number; order_total:string|number;
+  shipping_total:string|number; tax_total:string|number; order_total:string|number; can_pay?:boolean;
   shipping_address:{recipient_name:string; city:string; country_code:string}|null;
   carrier?:string|null; tracking_number?:string|null; tracking_url?:string|null; can_return?:boolean; return_status?:string|null;
   items:(ApiLineItem & {unit_price:string|number; preview_url:string|null; item_status:string; public_design_code?:string|null; order_item_id?:number})[];
   status_history:{status_code:string; status_message:string|null; changed_at:string}[];
 };
 
+// POST /orders/pay: new Stripe payment link for an unpaid order (after a failed or cancelled payment)
+export function payOrder(code:string, email:string) {
+  return request<{payment_url:string}>('POST', '/orders/pay', {code, email});
+}
 export function trackOrder(code:string, email:string) {
   return get<ApiTrackedOrder>('/orders/track?' + new URLSearchParams({code, email}).toString());
 }
@@ -361,6 +367,7 @@ export type ApiAdminOrder = {
   contact_email:string; customer:{user_id:number; full_name:string; email:string}|null;
   carrier?:string|null; tracking_number?:string|null; tracking_url?:string|null;
   shipping_address:{recipient_name:string; phone_number:string; line_1:string; line_2:string|null; city:string; state_region:string; postal_code:string; country_code:string}|null;
+  billing_address?:{recipient_name:string; phone_number:string; line_1:string; line_2:string|null; city:string; state_region:string; postal_code:string; country_code:string}|null;
   items:{title:string; preview_url:string|null; product_name:string|null; color_name:string|null; size_code:string|null; quantity:number; unit_price:string|number; line_total:string|number; item_status:string}[];
   payments:{payment_public_code:string; action_type:string; provider_code:string; provider_reference:string|null; currency_code:string; amount:string|number; payment_status:string; reason:string|null; processed_at:string|null}[];
   status_history:{status_code:string; status_message:string|null; is_customer_visible:boolean; changed_at:string; changed_by_name:string|null}[];
@@ -375,6 +382,10 @@ export function markOrderPaid(code:string) {
   return request<ApiAdminOrder>('POST', '/admin/orders/' + encodeURIComponent(code) + '/mark-paid', undefined, true);
 }
 
+// amount empty = refund everything that is left
+export function refundOrder(code:string, body:{amount?:number; reason?:string}) {
+  return request<ApiAdminOrder>('POST', '/admin/orders/' + encodeURIComponent(code) + '/refund', body, true);
+}
 export type ApiAdminUser = {
   user_id:number; full_name:string; email:string; account_status:string; last_login_at:string|null;
   roles:{role_code:string; role_name:string}[];

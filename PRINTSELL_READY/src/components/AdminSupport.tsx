@@ -74,7 +74,7 @@ export function ReturnsPanel(){
         <td><Link className="adm-titlelink" href={'/admin/orders?order='+encodeURIComponent(r.order_public_code)}>{r.order_public_code}</Link><br/><small className="adm-muted">{r.contact_email}<br/>{when(r.created_at)}</small></td>
         <td>{r.items.map((i,n)=><div key={n}>{i.quantity} × {i.title}</div>)}</td>
         <td><b>{label(r.reason)}</b>{r.details&&<><br/><small>{r.details}</small></>}{r.photo_url&&<><br/><a className="adm-titlelink" href={imageUrl(r.photo_url)!} target="_blank" rel="noopener noreferrer">View photo</a></>}</td>
-        <td><StatusPill status={pill(r.status)}/> <small className="adm-muted">{label(r.status)}</small>{r.admin_note&&<><br/><small className="adm-muted">{r.admin_note}</small></>}{r.status==='approved'&&<><br/><small className="adm-muted">Refund from the order page.</small></>}</td>
+        <td><StatusPill status={pill(r.status)}/> <small className="adm-muted">{label(r.status)}</small>{r.admin_note&&<><br/><small className="adm-muted">{r.admin_note}</small></>}{r.status==='approved'&&<><br/><Link className="adm-titlelink" href={'/admin/orders?order='+encodeURIComponent(r.order_public_code)+'#refund'}>Refund this order</Link></>}</td>
         <td>{r.status==='pending'&&<div className="adm-rowactions"><button className="adm-purple" disabled={busy===r.return_id} onClick={()=>decide(r.return_id,'approved')}>Approve</button><button className="adm-light" disabled={busy===r.return_id} onClick={()=>decide(r.return_id,'rejected')}>Reject</button></div>}</td></tr>)}
     </tbody></table></div>}
     {pages>1&&<div className="adm-table-footer"><span>Page {page} of {pages}</span><AdminPager page={page} pages={pages} onPage={setPage}/></div>}
