@@ -100,3 +100,14 @@
 .acc-help{grid-template-columns:1fr;text-align:left}
 }
 @media(max-width:520px){.acc-wishgrid{grid-template-columns:1fr}.acc-stats{grid-template-columns:1fr 1fr;gap:10px}.acc-stats>div{padding:14px;gap:10px}.acc-main h1{font-size:26px}}
+
+/* Delivered orders: write a review */
+.acc-order-actions{display:flex;flex-direction:column;align-items:center;gap:8px}
+.acc-reviewbox{border:1px solid var(--acc-line,#e6e8ee);background:#f8f5ff;border-radius:12px;padding:16px 18px;margin:14px 0 18px}
+.acc-reviewbox h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:17px}
+.acc-reviewbox h3 svg{color:#f59e0b}
+.acc-reviewbox ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.acc-reviewbox li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.acc-reviewbox li>span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-reviewbox .acc-tee{height:56px}
+@media(max-width:900px){.acc-order-actions{grid-column:1/-1;flex-direction:row;justify-content:space-between}.acc-order-actions .acc-outline{flex:1}}

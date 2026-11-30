@@ -12,6 +12,7 @@ export type ApiDesign = {
   public_design_code:string; title:string; description?:string|null; preview_url:string|null;
   category_name:string|null; category_slug?:string|null;
   starting_price?:string|number|null; // list endpoint
+  rating_avg?:string|number|null; rating_count?:number; // list endpoint: approved reviews only
   colors?:{color_name:string; color_hex:string|null}[]; // list endpoint: colors the design is available in
   products?:ApiProduct[]; // detail endpoint
 };
@@ -206,9 +207,10 @@ export function getShippingMethods() {
 
 // GET /cart/{token}/quote: the server's order summary for the cart page (same rules as checkout, nothing saved, no address)
 export type ApiCartQuote = ApiTotalsBase & {shipping_method_code:string; free_over:string|number|null; estimated_delivery_start:string|null; estimated_delivery_end:string|null};
-type ApiTotalsBase = {subtotal:string|number; discount_total:string|number; discount_name:string|null; shipping_amount:string|number; tax_total:string|number; total:string|number};
-export function getCartQuote(token:string, shippingMethod = 'standard') {
-  return get<ApiCartQuote>('/cart/' + encodeURIComponent(token) + '/quote?shipping_method_code=' + encodeURIComponent(shippingMethod));
+type ApiTotalsBase = {subtotal:string|number; discount_total:string|number; discount_name:string|null; shipping_amount:string|number; tax_total:string|number; total:string|number; promo_code?:string|null; promo_message?:string|null};
+// promoCode: optional; an invalid code makes the API answer 400 with the reason
+export function getCartQuote(token:string, shippingMethod = 'standard', promoCode = '') {
+  return get<ApiCartQuote>('/cart/' + encodeURIComponent(token) + '/quote?shipping_method_code=' + encodeURIComponent(shippingMethod) + (promoCode ? '&promo_code=' + encodeURIComponent(promoCode) : ''));
 }
 
 // Fields shown for an item on the payment and tracking pages (quote and order items both have them)
@@ -219,6 +221,7 @@ export type ApiQuoteItem = ApiLineItem & {
 export type ApiTotals = {
   subtotal:string|number; discount_total:string|number; discount_name:string|null;
   shipping_amount:string|number; tax_total:string|number; total:string|number;
+  promo_code?:string|null; promo_message?:string|null;
 };
 // POST /checkout
 export type ApiQuote = ApiTotals & {
@@ -226,7 +229,7 @@ export type ApiQuote = ApiTotals & {
   estimated_delivery_start:string|null; estimated_delivery_end:string|null; quote_expires_at:string;
 };
 export type ApiCheckoutBody = {
-  cart_token:string; contact_email:string; shipping_method_code:string;
+  cart_token:string; contact_email:string; shipping_method_code:string; promo_code?:string;
   shipping_address:{full_name:string; phone:string; line_1:string; line_2?:string; city:string; state_region:string; postal_code:string; country_code:string};
 };
 
@@ -245,7 +248,7 @@ export type ApiTrackedOrder = {
   item_subtotal:string|number; discount_total:string|number; discount_name:string|null;
   shipping_total:string|number; tax_total:string|number; order_total:string|number;
   shipping_address:{recipient_name:string; city:string; country_code:string}|null;
-  items:(ApiLineItem & {unit_price:string|number; preview_url:string|null; item_status:string})[];
+  items:(ApiLineItem & {unit_price:string|number; preview_url:string|null; item_status:string; public_design_code?:string|null})[];
   status_history:{status_code:string; status_message:string|null; changed_at:string}[];
 };
 
@@ -491,8 +494,8 @@ export function toDesign(a:ApiDesign):Design {
     id: a.public_design_code,
     name: a.title,
     price: prices.length ? Math.min(...prices) : 0,
-    rating: 0,
-    reviews: 0,
+    rating: Number(a.rating_avg || 0),
+    reviews: Number(a.rating_count || 0),
     category: a.category_name || '',
     colors: 0,
     image: imageUrl(a.preview_url),
@@ -500,3 +503,49 @@ export function toDesign(a:ApiDesign):Design {
     swatches: (a.colors || []).map(c => ({name: c.color_name, hex: c.color_hex})),
   };
 }
+
+// ---- Promo code remembered for this cart (browser session) ----
+const PROMO_KEY = 'printsteez-promo';
+export function savedPromo():string { try { return sessionStorage.getItem(PROMO_KEY) || ''; } catch { return ''; } }
+export function savePromo(code:string) { try { if (code) sessionStorage.setItem(PROMO_KEY, code); else sessionStorage.removeItem(PROMO_KEY); } catch {} }
+
+// ---- Reviews ----
+export type ApiReview = {review_id:number; name:string; rating:number; title:string|null; body:string|null; verified_purchase:boolean; created_at:string};
+export type ApiReviewPage = {average:number; count:number; breakdown:Record<string,number>; items:ApiReview[]; limit:number; offset:number};
+export function getReviews(code:string, limit = 5, offset = 0) {
+  return get<ApiReviewPage>('/designs/' + encodeURIComponent(code) + '/reviews?limit=' + limit + '&offset=' + offset);
+}
+export function submitReview(code:string, body:{name:string; email:string; rating:number; title?:string; body?:string}) {
+  return request<{status:string; verified_purchase:boolean}>('POST', '/designs/' + encodeURIComponent(code) + '/reviews', body, true);
+}
+
+// ---- Admin: promo codes, discount rules, reviews ----
+export type ApiPromo = {
+  promo_id:number; code:string; description:string|null; discount_type:'percent'|'fixed_amount'; discount_value:string|number;
+  min_subtotal:string|number; starts_at:string; ends_at:string|null; max_uses:number|null; uses_count:number;
+  max_uses_per_email:number|null; status:'active'|'paused'; created_at:string;
+};
+export type ApiPromoBody = {
+  code:string; description:string|null; discount_type:'percent'|'fixed_amount'; discount_value:number; min_subtotal:number;
+  starts_at:string|null; ends_at:string|null; max_uses:number|null; max_uses_per_email:number|null; status:'active'|'paused';
+};
+export function getPromoCodes() { return request<ApiPromo[]>('GET', '/admin/promo-codes', undefined, true); }
+export function createPromoCode(body:ApiPromoBody) { return request<ApiPromo>('POST', '/admin/promo-codes', body, true); }
+export function updatePromoCode(id:number, body:ApiPromoBody) { return request<ApiPromo>('PUT', '/admin/promo-codes/' + id, body, true); }
+export type ApiDiscountRule = {
+  discount_rule_id:number; rule_name:string; rule_type:'bundle'|'bulk'; min_total_quantity:number|null;
+  required_product_types_json:string[]|null; discount_type:'percent'|'fixed_amount'; discount_value:string|number; rule_status:string;
+};
+export function getDiscountRules() { return request<ApiDiscountRule[]>('GET', '/admin/discount-rules', undefined, true); }
+export function updateDiscountRule(id:number, body:{discount_value:number; rule_status:string}) {
+  return request<ApiDiscountRule>('PUT', '/admin/discount-rules/' + id, body, true);
+}
+export type ApiAdminReview = {
+  review_id:number; reviewer_name:string; reviewer_email:string; rating:number; title:string|null; body:string|null;
+  status:'pending'|'approved'|'hidden'; verified_purchase:boolean; created_at:string; design_title:string; public_design_code:string;
+};
+export function getAdminReviews(status = '', limit = 20, offset = 0) {
+  return request<{items:ApiAdminReview[]; counts:Record<string,number>; total:number}>('GET', '/admin/reviews?limit=' + limit + '&offset=' + offset + (status ? '&status=' + status : ''), undefined, true);
+}
+export function setReviewStatus(id:number, status:string) { return request<{review_id:number; status:string}>('POST', '/admin/reviews/' + id + '/status', {status}, true); }
+export function deleteReview(id:number) { return request<{deleted:number}>('DELETE', '/admin/reviews/' + id, undefined, true); }

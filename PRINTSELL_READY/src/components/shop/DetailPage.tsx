@@ -9,6 +9,7 @@ import {Newsletter} from '@/components/home/HomeSections';
 import {useApi} from '@/components/home/useApi';
 import {saveRecent} from '@/components/listing/recent';
 import {Breadcrumb,ColorTee,LoadState,errText,money} from './ShopBits';
+import {Reviews,Stars} from './Reviews';
 
 // today + n business days (Saturdays and Sundays are skipped), shown like "Jan 29"
 function businessDay(n:number){const d=new Date();while(n>0){d.setDate(d.getDate()+1);if(d.getDay()!==0&&d.getDay()!==6)n--}return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}
@@ -80,6 +81,8 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
         </div>
       </section>
 
+      <Reviews code={d.id}/>
+
       <Related categorySlug={api.category_slug||''} categoryName={api.category_name||''} exclude={d.id} onWish={onWish} wishlist={wishlist}/>
     </div>
     <Newsletter/>
@@ -132,8 +135,8 @@ function Buy({d,productId,productName,products,setProductId,wished,onWish,add,op
     <div className="sh-buy">
       <h1 className="sh-title">{d.name}</h1>
       <div className="sh-by"><span className="sh-by-logo" aria-hidden="true">PS</span><div><b>Designed by PrintSteez</b><small>Original in-house design</small></div></div>
-      {/* no reviews yet: empty stars, no numbers */}
-      <div className="sh-stars" aria-label="No reviews yet">{[1,2,3,4,5].map(i=><svg key={i} width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} fill="#E5E7EB"/></svg>)}<span>No reviews yet</span></div>
+      {/* approved reviews only; the link jumps to the Reviews section */}
+      <a className="sh-stars" href="#reviews" aria-label={d.reviews>0?d.rating.toFixed(1)+' out of 5 stars, '+d.reviews+(d.reviews===1?' review':' reviews'):'No reviews yet, write the first one'}><Stars value={d.reviews>0?d.rating:0} size={17}/><span>{d.reviews>0?<>{d.rating.toFixed(1)} ({d.reviews} {d.reviews===1?'review':'reviews'})</>:'No reviews yet'}</span></a>
       <p className="sh-price">{!variant&&prices.length>1&&new Set(prices).size>1?'From ':''}{money(price)}</p>
 
       {products.length>0&&<div className="sh-opt">

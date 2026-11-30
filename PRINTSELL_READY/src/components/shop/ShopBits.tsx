@@ -1,7 +1,8 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {Check,Shirt,Tag} from 'lucide-react';
+import {ApiError,getCartQuote,savePromo,savedPromo,type ApiCartQuote} from '@/lib/api';
 
 export const money=(n:number|string)=>'$'+Number(n).toFixed(2);
 export const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -56,12 +57,42 @@ export function LoadState({error,retry,label='Loading…'}:{error:string;retry:(
   return <div className="sh-load">{error?<><p className="error">{error}</p><button type="button" className="ps-btn ps-btn-purple" onClick={retry}>Retry</button></>:<p className="sh-muted" aria-busy="true">{label}</p>}</div>;
 }
 
-// Promo code box (no promo system yet: Apply only shows a message)
-export function PromoBox(){
-  const [code,setCode]=useState(''),[msg,setMsg]=useState('');
-  return <form className="sh-promo" onSubmit={e=>{e.preventDefault();setMsg('Promo codes coming soon.')}}>
-    <label className="sh-promo-field"><Tag size={16} aria-hidden="true"/><input value={code} onChange={e=>{setCode(e.target.value);setMsg('')}} placeholder="Enter promo code" aria-label="Promo code" maxLength={40}/></label>
-    <button type="submit" className="sh-promo-apply">Apply</button>
-    {msg&&<p className="sh-promo-msg" role="status">{msg}</p>}
+// Cart quote with the remembered promo code. If the code stops being valid (expired, limit reached, minimum
+// no longer met), the quote is loaded without it and the reason is returned as promoError.
+export async function quoteWithPromo(token:string,method:string,promo:string):Promise<{quote:ApiCartQuote;promoError:string}>{
+  if(!promo)return {quote:await getCartQuote(token,method),promoError:''};
+  try{return {quote:await getCartQuote(token,method,promo),promoError:''}}
+  catch(e){if(e instanceof ApiError&&e.status===400)return {quote:await getCartQuote(token,method),promoError:e.message};throw e}
+}
+
+// The promo code applied to this cart (kept in sessionStorage, so cart and checkout share it)
+export function usePromo(){
+  const [code,setCode]=useState('');
+  useEffect(()=>{setCode(savedPromo())},[]);
+  return {code,set:(c:string)=>{savePromo(c);setCode(c)}};
+}
+
+// Promo code box. Apply checks the code with the server first; an invalid code shows the reason and is not kept.
+export function PromoBox({token,method,code,setCode,promoError,promoMessage}:{token:string|null;method:string;code:string;setCode:(c:string)=>void;promoError?:string;promoMessage?:string|null}){
+  const [input,setInput]=useState(''),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+  async function apply(e:React.FormEvent){
+    e.preventDefault();
+    const c=input.trim().toUpperCase();
+    if(!c){setMsg('Enter a promo code.');return}
+    if(!token){setMsg('Your cart is empty.');return}
+    setBusy(true);setMsg('');
+    try{await getCartQuote(token,method,c);setCode(c);setInput('')}
+    catch(err){setMsg(errText(err))}
+    finally{setBusy(false)}
+  }
+  if(code)return <div className="sh-promo applied">
+    <p className="sh-promo-code"><Tag size={16} aria-hidden="true"/><b>{code}</b> applied<button type="button" className="sh-link" onClick={()=>{setCode('');setMsg('')}}>Remove</button></p>
+    {promoError&&<p className="sh-promo-msg error" role="alert">{promoError}</p>}
+    {!promoError&&promoMessage&&<p className="sh-promo-msg" role="status">{promoMessage}</p>}
+  </div>;
+  return <form className="sh-promo" onSubmit={apply}>
+    <label className="sh-promo-field"><Tag size={16} aria-hidden="true"/><input value={input} onChange={e=>{setInput(e.target.value);setMsg('')}} placeholder="Enter promo code" aria-label="Promo code" maxLength={40}/></label>
+    <button type="submit" className="sh-promo-apply" disabled={busy}>{busy?'Checking…':'Apply'}</button>
+    {msg&&<p className="sh-promo-msg error" role="alert">{msg}</p>}
   </form>;
 }

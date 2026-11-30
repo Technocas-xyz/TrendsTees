@@ -2,11 +2,11 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,ArrowRight,Lock,Minus,Palette,Plus,RotateCcw,Shirt,ShoppingCart,Trash2,Truck} from 'lucide-react';
-import {getCartQuote,getCartToken,getDesigns,imageUrl,toDesign,type ApiCart} from '@/lib/api';
+import {getCartToken,getDesigns,imageUrl,toDesign,type ApiCart} from '@/lib/api';
 import {FREE_SHIPPING_THRESHOLD,FREE_SHIPPING_LABEL,RETURN_DAYS} from '@/lib/config';
 import {ProductCard} from '@/components/home/ProductCard';
 import {useApi} from '@/components/home/useApi';
-import {Breadcrumb,ColorTee,LoadState,PromoBox,errText,money} from './ShopBits';
+import {Breadcrumb,ColorTee,LoadState,PromoBox,errText,money,quoteWithPromo,usePromo} from './ShopBits';
 
 // Progress toward free standard shipping (by cart subtotal, the same base the checkout uses before discounts)
 export function FreeShippingBar({subtotal}:{subtotal:number}){
@@ -29,12 +29,13 @@ export function CartPage({cart,error,retry,update,remove,onWish,wishlist}:{cart:
   // Order summary from the server (same rules as checkout); reloads whenever the items or quantities change
   const token=getCartToken();
   const signature=cart?cart.items.map(x=>x.cart_item_id+':'+x.quantity).join(','):'';
-  const quote=useApi(async()=>cart&&token&&cart.items.length?await getCartQuote(token):null,'cart-quote|'+signature,true);
+  const promo=usePromo();
+  const quote=useApi(async()=>cart&&token&&cart.items.length?await quoteWithPromo(token,'standard',promo.code):null,'cart-quote|'+signature+'|'+promo.code,true);
   const run=(id:number,job:Promise<void>)=>{setProblem('');setPending(id);job.catch(e=>setProblem(errText(e))).finally(()=>setPending(null))};
 
   if(!cart)return <main className="sh-page"><div className="sh-wrap"><LoadState error={error} retry={retry} label="Loading your cart…"/></div></main>;
   const subtotal=Number(cart.subtotal),count=cart.item_count;
-  const q=quote.data;
+  const q=quote.data?.quote;
 
   return <main className="sh-page">
     <div className="sh-wrap">
@@ -88,7 +89,7 @@ export function CartPage({cart,error,retry,update,remove,onWish,wishlist}:{cart:
             </>}
             <Link className="ps-btn ps-btn-purple sh-checkout-btn" href="/checkout/shipping"><Lock size={17} aria-hidden="true"/> Proceed to Checkout <ArrowRight size={16} aria-hidden="true"/></Link>
             <div className="sh-divider"/>
-            <PromoBox/>
+            <PromoBox token={token} method="standard" code={promo.code} setCode={promo.set} promoError={quote.data?.promoError} promoMessage={q?.promo_message}/>
             <div className="sh-free-note"><Truck aria-hidden="true"/><div><b>Free Shipping at {FREE_SHIPPING_LABEL}</b><small>{subtotal>=FREE_SHIPPING_THRESHOLD?'Your order ships free with Standard Shipping.':'Add '+money(FREE_SHIPPING_THRESHOLD-subtotal)+' more to get free standard shipping.'}</small></div></div>
           </section>
           <section className="sh-card sh-confidence" aria-labelledby="sh-conf-title">

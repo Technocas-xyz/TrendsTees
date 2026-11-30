@@ -1,5 +1,6 @@
 
 import hashlib
+import json
 import hmac
 import ipaddress
 import os
@@ -10,7 +11,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager, contextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
 
@@ -360,7 +361,15 @@ base AS (
         (
             -- number of order items for this design
             SELECT COUNT(*) FROM order_items oi WHERE oi.design_id = d.design_id
-        ) AS popularity
+        ) AS popularity,
+        (
+            -- average rating and number of approved reviews (cards show the stars when the count is above 0)
+            SELECT ROUND(AVG(r.rating)::numeric, 1)
+            FROM reviews r WHERE r.design_id = d.design_id AND r.status = 'approved'
+        ) AS rating_avg,
+        (
+            SELECT COUNT(*) FROM reviews r WHERE r.design_id = d.design_id AND r.status = 'approved'
+        ) AS rating_count
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
     LEFT JOIN categories c ON c.category_id = d.category_id
@@ -744,7 +753,15 @@ def get_design(public_design_code: uuid.UUID):
                 )
                 products = cursor.fetchall()
 
-                # Step 3: hide the internal id and return design plus products
+                # Step 3: average rating and count of approved reviews (stars next to the title)
+                cursor.execute(
+                    "SELECT ROUND(AVG(rating)::numeric, 1) AS rating_avg, COUNT(*) AS rating_count "
+                    "FROM reviews WHERE design_id = %s AND status = 'approved'",
+                    (design["design_id"],),
+                )
+                design.update(cursor.fetchone())
+
+                # Step 4: hide the internal id and return design plus products
                 design.pop("design_id")
                 design["products"] = products
                 return design
@@ -755,6 +772,128 @@ def get_design(public_design_code: uuid.UUID):
             status_code=503,
             detail="Database connection or query failed"
         )
+
+
+# ---------- Reviews ----------
+
+class ReviewBody(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    email: str = Field(max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # same as EMAIL_PATTERN (defined later)
+    rating: int = Field(ge=1, le=5)
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    body: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+
+
+def find_published_design_id(cursor, public_design_code):
+    cursor.execute(
+        "SELECT design_id FROM designs WHERE public_design_code = %s AND design_status = 'published'",
+        (public_design_code,),
+    )
+    design = cursor.fetchone()
+    if design is None:
+        raise HTTPException(status_code=404, detail="Design not found")
+    return design["design_id"]
+
+
+@app.post("/designs/{public_design_code}/reviews", status_code=201)
+def submit_review(public_design_code: uuid.UUID, body: ReviewBody, request: Request):
+    # Anyone can write a review. It stays 'pending' until an admin approves it.
+    try:
+        user = get_current_user(request)
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    design_id = find_published_design_id(cursor, public_design_code)
+
+                    cursor.execute(
+                        "SELECT 1 FROM reviews WHERE design_id = %s AND lower(reviewer_email) = lower(%s)",
+                        (design_id, body.email),
+                    )
+                    if cursor.fetchone():
+                        raise HTTPException(status_code=409, detail="You have already reviewed this design")
+
+                    # Verified purchase: this email has a delivered order that contains the design
+                    cursor.execute(
+                        """
+                        SELECT o.order_id
+                        FROM orders o
+                        JOIN order_items oi ON oi.order_id = o.order_id
+                        WHERE lower(o.contact_email) = lower(%s)
+                          AND o.order_status = 'delivered'
+                          AND oi.design_id = %s
+                        ORDER BY o.placed_at DESC
+                        LIMIT 1
+                        """,
+                        (body.email, design_id),
+                    )
+                    order = cursor.fetchone()
+
+                    cursor.execute(
+                        """
+                        INSERT INTO reviews
+                            (design_id, order_id, user_id, reviewer_name, reviewer_email,
+                             rating, title, body, status, verified_purchase)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', %s)
+                        """,
+                        (
+                            design_id,
+                            order["order_id"] if order else None,
+                            user["user_id"] if user else None,
+                            body.name,
+                            body.email,
+                            body.rating,
+                            body.title or None,
+                            body.body or None,
+                            order is not None,
+                        ),
+                    )
+                    return {"status": "pending", "verified_purchase": order is not None}
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.get("/designs/{public_design_code}/reviews")
+def get_design_reviews(
+    public_design_code: uuid.UUID,
+    limit: int = Query(default=10, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+):
+    # Approved reviews only, with the average, the count and the 1-5 star breakdown
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                design_id = find_published_design_id(cursor, public_design_code)
+
+                cursor.execute(
+                    "SELECT rating, COUNT(*) AS n FROM reviews WHERE design_id = %s AND status = 'approved' GROUP BY rating",
+                    (design_id,),
+                )
+                breakdown = {str(star): 0 for star in range(1, 6)}
+                for row in cursor.fetchall():
+                    breakdown[str(row["rating"])] = row["n"]
+                count = sum(breakdown.values())
+                average = round(sum(int(s) * n for s, n in breakdown.items()) / count, 1) if count else 0
+
+                cursor.execute(
+                    """
+                    SELECT review_id, reviewer_name AS name, rating, title, body, verified_purchase, created_at
+                    FROM reviews
+                    WHERE design_id = %s AND status = 'approved'
+                    ORDER BY created_at DESC, review_id DESC
+                    LIMIT %s OFFSET %s
+                    """,
+                    (design_id, limit, offset),
+                )
+                return {
+                    "average": average,
+                    "count": count,
+                    "breakdown": breakdown,
+                    "items": cursor.fetchall(),
+                    "limit": limit,
+                    "offset": offset,
+                }
+    except psycopg.Error as e:
+        raise db_error_503(e)
 
 
 # ---------- Cart ----------
@@ -1176,6 +1315,7 @@ class CheckoutBody(BaseModel):
     contact_email: str = Field(max_length=320, pattern=EMAIL_PATTERN)
     shipping_method_code: Literal["standard", "express"]
     shipping_address: ShippingAddress
+    promo_code: str | None = Field(default=None, max_length=40)
 
 
 class PlaceOrderBody(BaseModel):
@@ -1187,7 +1327,42 @@ def money(value):
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def calculate_quote(cursor, cart_id, shipping_method_code):
+def check_promo(cursor, code, subtotal, email=None, lock=False):
+    # Returns the promo row, or raises a 400 with a clear message (invalid / expired / minimum / limit).
+    # email is only known at checkout; without it the per-email limit is not checked.
+    code = (code or "").strip().upper()
+    cursor.execute(
+        "SELECT * FROM promo_codes WHERE code = %s" + (" FOR UPDATE" if lock else ""),
+        (code,),
+    )
+    promo = cursor.fetchone()
+    if promo is None or promo["status"] != "active":
+        raise HTTPException(status_code=400, detail="This promo code is not valid")
+    cursor.execute(
+        "SELECT (starts_at > now()) AS not_started, (ends_at IS NOT NULL AND ends_at <= now()) AS ended FROM promo_codes WHERE promo_id = %s",
+        (promo["promo_id"],),
+    )
+    when = cursor.fetchone()
+    if when["not_started"] or when["ended"]:
+        raise HTTPException(status_code=400, detail="This promo code has expired")
+    if subtotal < promo["min_subtotal"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Spend at least $" + str(money(promo["min_subtotal"])) + " to use this promo code",
+        )
+    if promo["max_uses"] is not None and promo["uses_count"] >= promo["max_uses"]:
+        raise HTTPException(status_code=400, detail="This promo code has reached its usage limit")
+    if email and promo["max_uses_per_email"] is not None:
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM promo_redemptions WHERE promo_id = %s AND lower(email) = lower(%s)",
+            (promo["promo_id"], email),
+        )
+        if cursor.fetchone()["n"] >= promo["max_uses_per_email"]:
+            raise HTTPException(status_code=400, detail="You have already used this promo code")
+    return promo
+
+
+def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, email=None, lock_promo=False):
     method = SHIPPING_METHODS[shipping_method_code]
 
     # Step 1: cart items with CURRENT prices (items saved for later are not ordered)
@@ -1285,6 +1460,23 @@ def calculate_quote(cursor, cart_id, shipping_method_code):
             discount = amount
             best = rule
 
+    # Step 3b: a promo code never stacks with a bundle/bulk rule: only the bigger discount is used
+    promo_applied = None
+    promo_message = None
+    if promo_code and promo_code.strip():
+        promo = check_promo(cursor, promo_code, subtotal, email, lock_promo)
+        if promo["discount_type"] == "percent":
+            promo_amount = money(subtotal * promo["discount_value"] / Decimal("100"))
+        else:
+            promo_amount = money(promo["discount_value"])
+        promo_amount = min(promo_amount, subtotal)
+        if promo_amount > discount:
+            discount = promo_amount
+            best = {"discount_rule_id": None, "rule_type": None, "rule_name": promo["code"]}
+            promo_applied = promo
+        else:
+            promo_message = "A bigger discount is already applied, so the promo code was not used."
+
     # Step 4: shipping (standard is free over the threshold, based on subtotal - discount)
     shipping = method["price"]
     if method["free_over"] is not None and (subtotal - discount) >= method["free_over"]:
@@ -1307,6 +1499,9 @@ def calculate_quote(cursor, cart_id, shipping_method_code):
         "discount_rule_id": best["discount_rule_id"] if best else None,
         "discount_type": best["rule_type"] if best else None,
         "discount_name": best["rule_name"] if best else None,
+        "promo_id": promo_applied["promo_id"] if promo_applied else None,
+        "promo_code": promo_applied["code"] if promo_applied else None,
+        "promo_message": promo_message,
         "shipping_amount": money(shipping),
         "tax_total": money(tax),
         "total": money(total),
@@ -1322,7 +1517,11 @@ def get_shipping_methods():
 
 
 @app.get("/cart/{cart_token}/quote")
-def get_cart_quote(cart_token: uuid.UUID, shipping_method_code: Literal["standard", "express"] = "standard"):
+def get_cart_quote(
+    cart_token: uuid.UUID,
+    shipping_method_code: Literal["standard", "express"] = "standard",
+    promo_code: str | None = Query(default=None, max_length=40),
+):
     # Order summary for the cart page: the same calculate_quote() that POST /checkout uses (discounts,
     # free shipping over the threshold, tax, delivery window), but read-only: nothing is saved and no
     # address is needed. The final, binding quote is still made by POST /checkout.
@@ -1337,7 +1536,7 @@ def get_cart_quote(cart_token: uuid.UUID, shipping_method_code: Literal["standar
                 if cart is None:
                     raise HTTPException(status_code=404, detail="Cart not found")
 
-                quote = calculate_quote(cursor, cart["cart_id"], shipping_method_code)
+                quote = calculate_quote(cursor, cart["cart_id"], shipping_method_code, promo_code)
                 method = SHIPPING_METHODS[shipping_method_code]
                 return {
                     "shipping_method_code": shipping_method_code,
@@ -1345,6 +1544,8 @@ def get_cart_quote(cart_token: uuid.UUID, shipping_method_code: Literal["standar
                     "subtotal": quote["subtotal"],
                     "discount_total": quote["discount_total"],
                     "discount_name": quote["discount_name"],
+                    "promo_code": quote["promo_code"],
+                    "promo_message": quote["promo_message"],
                     "shipping_amount": quote["shipping_amount"],
                     "tax_total": quote["tax_total"],
                     "total": quote["total"],
@@ -1393,7 +1594,9 @@ def create_checkout(body: CheckoutBody, request: Request):
                     validate_shipping_address(cursor, address)
 
                     # Step 3: calculate the quote (also rejects an empty cart)
-                    quote = calculate_quote(cursor, cart["cart_id"], body.shipping_method_code)
+                    quote = calculate_quote(
+                        cursor, cart["cart_id"], body.shipping_method_code, body.promo_code, body.contact_email
+                    )
 
                     # Step 3: older open/ready sessions for this cart are no longer valid
                     cursor.execute(
@@ -1413,9 +1616,9 @@ def create_checkout(body: CheckoutBody, request: Request):
                              shipping_method_code, shipping_amount,
                              estimated_delivery_start, estimated_delivery_end,
                              item_subtotal, discount_total, tax_total, checkout_total,
-                             checkout_status, quote_expires_at, applied_discount_rule_id)
+                             checkout_status, quote_expires_at, applied_discount_rule_id, promo_code)
                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                'ready', now() + interval '30 minutes', %s)
+                                'ready', now() + interval '30 minutes', %s, %s)
                         RETURNING checkout_session_id, quote_expires_at
                         """,
                         (
@@ -1432,6 +1635,7 @@ def create_checkout(body: CheckoutBody, request: Request):
                             quote["tax_total"],
                             quote["total"],
                             quote["discount_rule_id"],
+                            quote["promo_code"],
                         ),
                     )
                     session = cursor.fetchone()
@@ -1458,6 +1662,8 @@ def create_checkout(body: CheckoutBody, request: Request):
                         "subtotal": quote["subtotal"],
                         "discount_total": quote["discount_total"],
                         "discount_name": quote["discount_name"],
+                        "promo_code": quote["promo_code"],
+                        "promo_message": quote["promo_message"],
                         "shipping_amount": quote["shipping_amount"],
                         "tax_total": quote["tax_total"],
                         "total": quote["total"],
@@ -1507,6 +1713,7 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                             contact_email,
                             guest_shipping_address_json,
                             shipping_method_code,
+                            promo_code,
                             checkout_total,
                             checkout_status,
                             quote_expires_at > now() AS quote_valid
@@ -1537,7 +1744,11 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                         )
 
                     # Step 4: recalculate; if the total changed the customer must review again
-                    quote = calculate_quote(cursor, cart["cart_id"], session["shipping_method_code"])
+                    # (the promo code is checked again here, with its row locked so the usage limit holds)
+                    quote = calculate_quote(
+                        cursor, cart["cart_id"], session["shipping_method_code"],
+                        session["promo_code"], session["contact_email"], lock_promo=True,
+                    )
                     if quote["total"] != session["checkout_total"]:
                         raise HTTPException(
                             status_code=409,
@@ -1555,9 +1766,10 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                                 (order_public_code, checkout_session_id, user_id, contact_email,
                                  item_subtotal, discount_total, shipping_total, tax_total,
                                  order_total, order_status, payment_status,
-                                 applied_discount_rule_id, applied_discount_type)
+                                 applied_discount_rule_id, applied_discount_type,
+                                 promo_code_id, promo_code)
                             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
-                                    'confirmed', 'paid', %s, %s)
+                                    'confirmed', 'paid', %s, %s, %s, %s)
                             ON CONFLICT (order_public_code) DO NOTHING
                             RETURNING order_id
                             """,
@@ -1573,6 +1785,8 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                                 quote["total"],
                                 quote["discount_rule_id"],
                                 quote["discount_type"],
+                                quote["promo_id"],
+                                quote["promo_code"],
                             ),
                         )
                         order = cursor.fetchone()
@@ -1581,6 +1795,20 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                     if order is None:
                         raise HTTPException(status_code=500, detail="Could not create order code")
                     order_id = order["order_id"]
+
+                    # Promo code used: one redemption row and one more use, in this same transaction
+                    if quote["promo_id"] is not None:
+                        cursor.execute(
+                            """
+                            INSERT INTO promo_redemptions (promo_id, order_id, email, discount_amount)
+                            VALUES (%s, %s, %s, %s)
+                            """,
+                            (quote["promo_id"], order_id, session["contact_email"], quote["discount_total"]),
+                        )
+                        cursor.execute(
+                            "UPDATE promo_codes SET uses_count = uses_count + 1 WHERE promo_id = %s",
+                            (quote["promo_id"],),
+                        )
 
                     # Step 6: one order item per cart item, with snapshots
                     for item in quote["items"]:
@@ -1702,7 +1930,7 @@ ORDER_SQL = """
         o.shipping_total,
         o.tax_total,
         o.order_total,
-        dr.rule_name AS discount_name
+        COALESCE(o.promo_code, dr.rule_name) AS discount_name
     FROM orders o
     LEFT JOIN discount_rules dr ON dr.discount_rule_id = o.applied_discount_rule_id
 """
@@ -1741,6 +1969,7 @@ def build_order_response(cursor, order):
         {
             "title": row["title"],
             "preview_url": row["design_snapshot_json"].get("preview_url"),
+            "public_design_code": row["design_snapshot_json"].get("public_design_code"),
             "product_name": row["product_snapshot_json"].get("product_name"),
             "color_name": row["product_snapshot_json"].get("color_name"),
             "size_code": row["product_snapshot_json"].get("size_code"),
@@ -4717,5 +4946,247 @@ def change_design_status(code: uuid.UUID, body: DesignStatusBody, request: Reque
                     move_design_status(cursor, request, admin, design, body.status)
                     return build_admin_design(cursor, code)
 
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+# ---------- Admin: promo codes, discount rules, reviews ----------
+
+def plain(row):
+    # JSON-safe copy of a row (Decimal and datetime become text) for the audit log
+    return None if row is None else json.loads(json.dumps(row, default=str))
+
+
+class PromoBody(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Z0-9_-]{3,40}$")]
+    description: str | None = Field(default=None, max_length=250)
+    discount_type: Literal["percent", "fixed_amount"]
+    discount_value: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    min_subtotal: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    max_uses: int | None = Field(default=None, gt=0)
+    max_uses_per_email: int | None = Field(default=None, gt=0)
+    status: Literal["active", "paused"] = "active"
+
+
+def check_promo_body(body):
+    if body.discount_type == "percent" and body.discount_value > 100:
+        raise HTTPException(status_code=422, detail="A percent discount cannot be more than 100")
+    if body.starts_at and body.ends_at and body.ends_at <= body.starts_at:
+        raise HTTPException(status_code=422, detail="The end date must be after the start date")
+
+
+@app.get("/admin/promo-codes")
+def list_promo_codes(request: Request):
+    try:
+        require_permission(request, "discounts.manage")
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT * FROM promo_codes ORDER BY promo_id DESC")
+                return cursor.fetchall()
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.post("/admin/promo-codes", status_code=201)
+def create_promo_code(body: PromoBody, request: Request):
+    check_promo_body(body)
+    try:
+        admin = require_permission(request, "discounts.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT 1 FROM promo_codes WHERE code = %s", (body.code,))
+                    if cursor.fetchone():
+                        raise HTTPException(status_code=409, detail="This promo code already exists")
+                    cursor.execute(
+                        """
+                        INSERT INTO promo_codes
+                            (code, description, discount_type, discount_value, min_subtotal,
+                             starts_at, ends_at, max_uses, max_uses_per_email, status)
+                        VALUES (%s, %s, %s, %s, %s, COALESCE(%s, now()), %s, %s, %s, %s)
+                        RETURNING *
+                        """,
+                        (body.code, body.description, body.discount_type, body.discount_value,
+                         body.min_subtotal, body.starts_at, body.ends_at, body.max_uses,
+                         body.max_uses_per_email, body.status),
+                    )
+                    promo = cursor.fetchone()
+                    write_audit(cursor, request, admin, "promo_created", promo["promo_id"],
+                                "Created promo code " + promo["code"], None, plain(promo), "promo_code")
+                    return promo
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.put("/admin/promo-codes/{promo_id}")
+def update_promo_code(promo_id: int, body: PromoBody, request: Request):
+    # The code itself never changes (it may already be on orders); everything else can
+    check_promo_body(body)
+    try:
+        admin = require_permission(request, "discounts.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT * FROM promo_codes WHERE promo_id = %s FOR UPDATE", (promo_id,))
+                    before = cursor.fetchone()
+                    if before is None:
+                        raise HTTPException(status_code=404, detail="Promo code not found")
+                    cursor.execute(
+                        """
+                        UPDATE promo_codes
+                        SET description = %s, discount_type = %s, discount_value = %s, min_subtotal = %s,
+                            starts_at = COALESCE(%s, starts_at), ends_at = %s, max_uses = %s,
+                            max_uses_per_email = %s, status = %s
+                        WHERE promo_id = %s
+                        RETURNING *
+                        """,
+                        (body.description, body.discount_type, body.discount_value, body.min_subtotal,
+                         body.starts_at, body.ends_at, body.max_uses, body.max_uses_per_email,
+                         body.status, promo_id),
+                    )
+                    after = cursor.fetchone()
+                    action = "promo_status_changed" if before["status"] != after["status"] else "promo_updated"
+                    write_audit(cursor, request, admin, action, promo_id,
+                                "Updated promo code " + after["code"], plain(before), plain(after), "promo_code")
+                    return after
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.get("/admin/discount-rules")
+def list_discount_rules(request: Request):
+    # The bundle / bulk rules
+    try:
+        require_permission(request, "discounts.manage")
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT discount_rule_id, rule_name, rule_type, min_total_quantity,
+                           required_product_types_json, discount_type, discount_value, rule_status
+                    FROM discount_rules ORDER BY discount_rule_id
+                    """
+                )
+                return cursor.fetchall()
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+class DiscountRuleBody(BaseModel):
+    discount_value: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    rule_status: Literal["active", "paused"]
+
+
+@app.put("/admin/discount-rules/{rule_id}")
+def update_discount_rule(rule_id: int, body: DiscountRuleBody, request: Request):
+    try:
+        admin = require_permission(request, "discounts.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT discount_rule_id, rule_name, discount_type, discount_value, rule_status "
+                        "FROM discount_rules WHERE discount_rule_id = %s FOR UPDATE",
+                        (rule_id,),
+                    )
+                    before = cursor.fetchone()
+                    if before is None:
+                        raise HTTPException(status_code=404, detail="Discount rule not found")
+                    if before["discount_type"] == "percent" and body.discount_value > 100:
+                        raise HTTPException(status_code=422, detail="A percent discount cannot be more than 100")
+                    cursor.execute(
+                        """
+                        UPDATE discount_rules SET discount_value = %s, rule_status = %s, updated_at = now()
+                        WHERE discount_rule_id = %s
+                        RETURNING discount_rule_id, rule_name, rule_type, min_total_quantity,
+                                  required_product_types_json, discount_type, discount_value, rule_status
+                        """,
+                        (body.discount_value, body.rule_status, rule_id),
+                    )
+                    after = cursor.fetchone()
+                    write_audit(cursor, request, admin, "discount_rule_updated", rule_id,
+                                "Updated discount rule " + after["rule_name"], plain(before), plain(after),
+                                "discount_rule")
+                    return after
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.get("/admin/reviews")
+def list_admin_reviews(
+    request: Request,
+    status: Literal["pending", "approved", "hidden"] | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    try:
+        require_permission(request, "reviews.manage")
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT r.review_id, r.reviewer_name, r.reviewer_email, r.rating, r.title, r.body,
+                           r.status, r.verified_purchase, r.created_at,
+                           d.title AS design_title, d.public_design_code
+                    FROM reviews r JOIN designs d ON d.design_id = r.design_id
+                    WHERE (%(status)s::text IS NULL OR r.status = %(status)s)
+                    ORDER BY r.created_at DESC, r.review_id DESC
+                    LIMIT %(limit)s OFFSET %(offset)s
+                    """,
+                    {"status": status, "limit": limit, "offset": offset},
+                )
+                items = cursor.fetchall()
+                cursor.execute("SELECT status, COUNT(*) AS n FROM reviews GROUP BY status")
+                counts = {"pending": 0, "approved": 0, "hidden": 0}
+                for row in cursor.fetchall():
+                    counts[row["status"]] = row["n"]
+                return {"items": items, "counts": counts, "total": counts[status] if status else sum(counts.values())}
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+class ReviewStatusBody(BaseModel):
+    status: Literal["pending", "approved", "hidden"]
+
+
+@app.post("/admin/reviews/{review_id}/status")
+def set_review_status(review_id: int, body: ReviewStatusBody, request: Request):
+    try:
+        admin = require_permission(request, "reviews.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT status FROM reviews WHERE review_id = %s FOR UPDATE", (review_id,))
+                    before = cursor.fetchone()
+                    if before is None:
+                        raise HTTPException(status_code=404, detail="Review not found")
+                    cursor.execute("UPDATE reviews SET status = %s WHERE review_id = %s", (body.status, review_id))
+                    write_audit(cursor, request, admin, "review_" + body.status, review_id,
+                                "Review " + str(review_id) + " set to " + body.status,
+                                {"status": before["status"]}, {"status": body.status}, "review")
+                    return {"review_id": review_id, "status": body.status}
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
+@app.delete("/admin/reviews/{review_id}")
+def delete_review(review_id: int, request: Request):
+    try:
+        admin = require_permission(request, "reviews.manage")
+        with get_connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM reviews WHERE review_id = %s RETURNING review_id, design_id, reviewer_name, rating, status",
+                        (review_id,),
+                    )
+                    gone = cursor.fetchone()
+                    if gone is None:
+                        raise HTTPException(status_code=404, detail="Review not found")
+                    write_audit(cursor, request, admin, "review_deleted", review_id,
+                                "Deleted review " + str(review_id), plain(gone), None, "review")
+                    return {"deleted": review_id}
     except psycopg.Error as e:
         raise db_error_503(e)
