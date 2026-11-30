@@ -16,6 +16,8 @@ type CheckoutState={quote:ApiQuote;form:Shipping};
 function readSession<T>(key:string):T|null{try{const x=sessionStorage.getItem(key);return x?JSON.parse(x) as T:null}catch{return null}}
 function writeSession(key:string,value:unknown){try{sessionStorage.setItem(key,JSON.stringify(value))}catch{}}
 function clearSession(key:string){try{sessionStorage.removeItem(key)}catch{}}
+type Billing={first:string;last:string;line1:string;line2:string;country:string;stateId:string;state:string;city:string;zip:string};
+const blankBilling:Billing={first:'',last:'',line1:'',line2:'',country:'',stateId:'',state:'',city:'',zip:''};
 const blankShipping:Shipping={fullName:'',email:'',phone:'',country:'',stateId:'',state:'',city:'',address:'',apartment:'',zip:'',shippingMethod:'standard'};
 // "2026-11-20" -> "Nov 20" (date-only strings are read as local time so the day does not shift)
 const shortDate=(s:string)=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(s)?s+'T00:00:00':s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
@@ -55,9 +57,12 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
   const router=useRouter();
   const methods=useApi(getShippingMethods,'shipping-methods');
   const [form,setForm]=useState<Shipping>(blankShipping),[first,setFirst]=useState(''),[last,setLast]=useState('');
+  const [sameBilling,setSameBilling]=useState(true),[bill,setBill]=useState<Billing>(blankBilling);
   const [error,setError]=useState(''),[errs,setErrs]=useState<{first?:string;last?:string;city?:string;zip?:string}>({}),[busy,setBusy]=useState(false);
   // Country -> state -> city lists come from the API; each list reloads when the choice above it changes
   const countries=useApi(getCountries,'countries'),states=useApi(async()=>form.country?await getStates(form.country):[],'states|'+form.country),cities=useApi(async()=>form.stateId?await getCities(form.stateId):[],'cities|'+form.stateId);
+  const billStates=useApi(async()=>!sameBilling&&bill.country?await getStates(bill.country):[],'bstates|'+sameBilling+bill.country),billCities=useApi(async()=>!sameBilling&&bill.stateId?await getCities(bill.stateId):[],'bcities|'+sameBilling+bill.stateId);
+  const setB=(k:keyof Billing,v:string)=>{setBill(b=>({...b,[k]:v}));setError('')};
   useEffect(()=>{getMe().then(u=>{if(!u)return;setForm(f=>({...f,email:f.email||u.email}));const [fn,ln]=splitName(u.full_name);setFirst(v=>v||fn);setLast(v=>v||ln)}).catch(()=>{})},[]);
   useEffect(()=>{const list=countries.data;if(list&&list.length===1)setForm(f=>f.country?f:{...f,country:list[0].code})},[countries.data]);
   useEffect(()=>{const list=methods.data;if(list&&list.length&&!list.some(x=>x.code===form.shippingMethod))setForm(f=>({...f,shippingMethod:list[0].code}))},[methods.data]);
@@ -65,7 +70,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
   const token=getCartToken();
   const sig=cart?cart.items.map(x=>x.cart_item_id+':'+x.quantity).join(','):'';
   const promo=usePromo();
-  const quote=useApi(async()=>token&&cart&&cart.items.length?await quoteWithPromo(token,form.shippingMethod,promo.code):null,'co-quote|'+sig+'|'+form.shippingMethod+'|'+promo.code,true);
+  const quote=useApi(async()=>token&&cart&&cart.items.length?await quoteWithPromo(token,form.shippingMethod,promo.code,form.state):null,'co-quote|'+sig+'|'+form.shippingMethod+'|'+promo.code+'|'+form.state,true);
 
   const update=(k:keyof Shipping,v:string)=>{setForm(x=>({...x,[k]:v}));setError('');if(k==='zip'||k==='city')setErrs(e=>({...e,[k]:undefined}))};
   const pickCountry=(code:string)=>{setForm(x=>({...x,country:code,stateId:'',state:'',city:''}));setError('');setErrs({})};
@@ -87,22 +92,34 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
     if(form.country==='US'&&!/^\d{5}(-\d{4})?$/.test(form.zip.trim())){setErrs({zip:'Please enter a valid US ZIP code (12345 or 12345-6789).'});return}
     if(!form.shippingMethod){setError('Please choose a shipping method.');return}
     const fullName=(first.trim()+' '+last.trim()).trim();
+    let billingCity:string|undefined;
+    if(!sameBilling){
+      if(!bill.first.trim()||!bill.last.trim()||!bill.line1.trim()||!bill.country||!bill.stateId||!bill.zip.trim()){setError('Please fill in the billing address.');return}
+      const bc=billCities.data?.find(x=>x.city_name.toLowerCase()===bill.city.trim().toLowerCase());
+      if(!bc){setError('Please choose a billing city from the list.');return}
+      billingCity=bc.city_name;
+    }
     setBusy(true);setError('');setErrs({});
     try{
       const phone=form.phone.trim();
       const address={full_name:fullName,phone:phone.startsWith('+')||!country?phone:'+'+country.phone_code+' '+phone,line_1:form.address.trim(),...(form.apartment.trim()?{line_2:form.apartment.trim()}:{}),city:city.city_name,state_region:form.state,postal_code:form.zip.trim(),country_code:form.country};
       // 1) the server prices the cart and holds the quote, 2) the demo payment places the order from that quote
       const usePromoCode=promo.code&&!quote.data?.promoError?promo.code:'';
-      const created=await createCheckout({cart_token:token,contact_email:form.email.trim(),shipping_method_code:form.shippingMethod,shipping_address:address,...(usePromoCode?{promo_code:usePromoCode}:{})});
+      const billing=!sameBilling&&billingCity?{full_name:(bill.first.trim()+' '+bill.last.trim()).trim(),phone:address.phone,line_1:bill.line1.trim(),...(bill.line2.trim()?{line_2:bill.line2.trim()}:{}),city:billingCity,state_region:bill.state,postal_code:bill.zip.trim(),country_code:bill.country}:undefined;
+      const created=await createCheckout({cart_token:token,contact_email:form.email.trim(),shipping_method_code:form.shippingMethod,shipping_address:address,...(billing?{billing_address:billing}:{}),...(usePromoCode?{promo_code:usePromoCode}:{})});
       const r=await placeOrder(created.checkout_session_id,token);
       writeSession(LAST_ORDER_KEY,{code:r.order_public_code,total:Number(r.order_total),email:form.email.trim()});
-      clearSession(CHECKOUT_KEY);promo.set('');onOrderPlaced();router.push('/checkout/confirmation');
+      clearSession(CHECKOUT_KEY);promo.set('');onOrderPlaced();
+      // Stripe mode: the customer pays on Stripe's page, which sends them back to Track Order
+      if(r.payment_url){window.location.href=r.payment_url;return}
+      router.push('/checkout/confirmation');
       return;
     }catch(err){setError(errText(err))}
     setBusy(false);
   }
   const fieldError=(id:string,m?:string)=>m?<small className="sh-field-err" id={id} role="alert">{m}</small>:null;
   const q=quote.data?.quote;
+  const stripeMode=q?.payment_mode==='stripe';
   const items=(cart?.items||[]).map(x=>({key:String(x.cart_item_id),title:x.title,product:x.product_name,color:x.color_name,hex:x.color_hex,size:x.size_code,qty:x.quantity,total:x.line_total,image:imageUrl(x.preview_url)}));
   const count=cart?.item_count||0;
 
@@ -136,7 +153,23 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
             {locError&&<div className="sh-inline-err"><p className="error">{locError}</p><button type="button" className="sh-link" onClick={()=>{countries.retry();states.retry();cities.retry()}}>Retry</button></div>}
           </Section>
 
-          <Section n={3} title="Shipping Method" sub="Choose a shipping option for your order.">
+          <Section n={3} title="Billing Address">
+            <label className="sh-check"><input type="checkbox" checked={sameBilling} onChange={e=>setSameBilling(e.target.checked)}/> Billing same as shipping</label>
+            {!sameBilling&&<div className="sh-grid">
+              <label className="sh-field">First Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing given-name" value={bill.first} onChange={e=>setB('first',e.target.value)}/></span></label>
+              <label className="sh-field">Last Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing family-name" value={bill.last} onChange={e=>setB('last',e.target.value)}/></span></label>
+              <label className="sh-field wide">Address <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing address-line1" value={bill.line1} onChange={e=>setB('line1',e.target.value)}/></span></label>
+              <label className="sh-field wide">Apartment, Suite, etc. <em>(Optional)</em><span className="sh-input"><input autoComplete="billing address-line2" value={bill.line2} onChange={e=>setB('line2',e.target.value)}/></span></label>
+              <div className="sh-grid3 wide">
+                <label className="sh-field">City <i aria-hidden="true">*</i><span className="sh-input"><input required list="bill-city-options" autoComplete="off" disabled={!bill.stateId||!billCities.data} value={bill.city} onChange={e=>setB('city',e.target.value)} placeholder={!bill.stateId?'Choose a state first':'Start typing your city'}/></span><datalist id="bill-city-options">{billCities.data?.map(c=><option key={c.city_id} value={c.city_name}/>)}</datalist></label>
+                <label className="sh-field">State <i aria-hidden="true">*</i><span className="sh-input"><select required value={bill.stateId} onChange={e=>{const s=billStates.data?.find(x=>String(x.state_id)===e.target.value);setBill(b=>({...b,stateId:e.target.value,state:s?s.state_name:'',city:''}))}} disabled={!bill.country||!billStates.data}><option value="">{!bill.country?'Choose a country first':'Select a state'}</option>{billStates.data?.map(s=><option key={s.state_id} value={String(s.state_id)}>{s.state_name}</option>)}</select></span></label>
+                <label className="sh-field">ZIP Code <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing postal-code" value={bill.zip} onChange={e=>setB('zip',e.target.value)}/></span></label>
+              </div>
+              <label className="sh-field wide">Country <i aria-hidden="true">*</i><span className="sh-input"><select required value={bill.country} onChange={e=>setBill(b=>({...b,country:e.target.value,stateId:'',state:'',city:''}))} disabled={!countries.data}><option value="">Select a country</option>{countries.data?.map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></span></label>
+            </div>}
+          </Section>
+
+          <Section n={4} title="Shipping Method" sub="Choose a shipping option for your order.">
             {methods.data?<div className="sh-methods" role="radiogroup" aria-label="Shipping method">{methods.data.map(x=><label key={x.code} className={'sh-method'+(form.shippingMethod===x.code?' on':'')}>
               <input type="radio" name="shipping-method" checked={form.shippingMethod===x.code} onChange={()=>update('shippingMethod',x.code)}/>
               <Truck aria-hidden="true"/>
@@ -145,7 +178,8 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
             </label>)}</div>:methods.error?<div className="sh-inline-err"><p className="error">{methods.error}</p><button type="button" className="sh-link" onClick={methods.retry}>Retry</button></div>:<p className="sh-muted">Loading…</p>}
           </Section>
 
-          <Section n={4} title="Payment Method" sub="Online payment is not live yet.">
+          <Section n={5} title="Payment Method" sub={stripeMode?'You will pay securely on Stripe.':'Online payment is not live yet.'}>
+            {stripeMode?<div className="sh-methods sh-pay"><label className="sh-method on"><input type="radio" name="payment" checked readOnly/><CreditCard aria-hidden="true"/><span className="sh-method-text"><b>Credit or Debit Card</b><small>After you click Pay you are taken to Stripe to enter your card.</small></span></label></div>:<>
             <div className="sh-methods sh-pay" role="radiogroup" aria-label="Payment method">
               <label className="sh-method on"><input type="radio" name="payment" checked readOnly/><CreditCard aria-hidden="true"/>
                 <span className="sh-method-text"><b>Demo payment</b><small>No real charge is made. Your order is created so you can track it.</small></span></label>
@@ -154,6 +188,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
                   <span className="sh-method-text"><b>{name}</b></span><span className="sh-soon">Coming soon</span></label>)}
             </div>
             <p className="sh-notice" role="note">Demo payment only. No card details are needed and no money is taken.</p>
+            </>}
           </Section>
 
           {error&&<div className="error" role="alert">{error}</div>}
@@ -171,11 +206,11 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
             <div className="sh-row"><span>Subtotal ({count} {count===1?'item':'items'})</span><b>{money(q?q.subtotal:cart?.subtotal||0)}</b></div>
             {q&&Number(q.discount_total)>0&&<div className="sh-row disc"><span>{q.discount_name||'Discount'}</span><b>−{money(q.discount_total)}</b></div>}
             <div className="sh-row"><span>Shipping ({methods.data?.find(m=>m.code===form.shippingMethod)?.name.replace(' Shipping','')||'Standard'})</span><b>{q?Number(q.shipping_amount)===0?'FREE':money(q.shipping_amount):'…'}</b></div>
-            <div className="sh-row"><span>Tax</span><b>{q?money(q.tax_total):'…'}</b></div>
+            <div className="sh-row"><span>Tax</span><b>{q?q.tax_mode==='flat'&&!form.state?'Choose a state':money(q.tax_total):'…'}</b></div>
             <div className="sh-row total"><span>Total</span><b>{q?money(q.total):'…'}</b></div>
             {quote.error&&<p className="error" role="alert">{quote.error}</p>}
-            <button type="submit" form="sh-checkout-form" className="ps-btn ps-btn-orange sh-place" disabled={busy||!methods.data}><Lock size={18} aria-hidden="true"/> {busy?'Placing order…':'Place Order'+(q?' – '+money(q.total):'')}</button>
-            <p className="sh-secure"><Lock size={14} aria-hidden="true"/> Demo checkout, no real charge</p>
+            <button type="submit" form="sh-checkout-form" className="ps-btn ps-btn-orange sh-place" disabled={busy||!methods.data}><Lock size={18} aria-hidden="true"/> {busy?'Placing order…':(stripeMode?'Pay':'Place Order')+(q?' – '+money(q.total):'')}</button>
+            <p className="sh-secure"><Lock size={14} aria-hidden="true"/> {stripeMode?'Secure payment by Stripe':'Demo checkout, no real charge'}</p>
             <p className="sh-tiny">The final total is confirmed by the server when you place the order.</p>
           </section>
           <Confidence/>

@@ -59,10 +59,10 @@ export function LoadState({error,retry,label='Loading…'}:{error:string;retry:(
 
 // Cart quote with the remembered promo code. If the code stops being valid (expired, limit reached, minimum
 // no longer met), the quote is loaded without it and the reason is returned as promoError.
-export async function quoteWithPromo(token:string,method:string,promo:string):Promise<{quote:ApiCartQuote;promoError:string}>{
-  if(!promo)return {quote:await getCartQuote(token,method),promoError:''};
-  try{return {quote:await getCartQuote(token,method,promo),promoError:''}}
-  catch(e){if(e instanceof ApiError&&e.status===400)return {quote:await getCartQuote(token,method),promoError:e.message};throw e}
+export async function quoteWithPromo(token:string,method:string,promo:string,state=''):Promise<{quote:ApiCartQuote;promoError:string}>{
+  if(!promo)return {quote:await getCartQuote(token,method,'',state),promoError:''};
+  try{return {quote:await getCartQuote(token,method,promo,state),promoError:''}}
+  catch(e){if(e instanceof ApiError&&e.status===400)return {quote:await getCartQuote(token,method,'',state),promoError:e.message};throw e}
 }
 
 // The promo code applied to this cart (kept in sessionStorage, so cart and checkout share it)

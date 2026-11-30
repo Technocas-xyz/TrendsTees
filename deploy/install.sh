@@ -125,6 +125,12 @@ ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
 # TeePublic demo designs: ONLY on a private testing server, never on the live site
 SEED_DEMO_DESIGNS=false
 DEMO_DESIGNS_PATH=
+PAYMENT_MODE=demo
+STRIPE_SECRET_KEY=
+STRIPE_PUBLISHABLE_KEY=
+STRIPE_WEBHOOK_SECRET=
+TAX_MODE=none
+TAX_RATES_JSON={}
 EOF
 fi
 chown "$APP_USER:$APP_USER" "$BE/.env" && chmod 600 "$BE/.env"
