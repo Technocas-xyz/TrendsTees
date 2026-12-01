@@ -76,3 +76,19 @@ export const SIZE_CHART:{size:string; chest:number; length:number}[] = [];
 export const SIZES = ['S','M','L','XL','2XL','3XL'];
 export const HIDDEN_SIZES = ['XS'];
 export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZES.includes(code.trim().toUpperCase());
+
+// ---- Mockups: everything about the blank shirt photos lives here ----
+// area: where the design is printed, in % of the mockup. top = from the top edge, width = print width at 100% scale.
+// A design's own placement (admin > design > Placement) scales the width (50-120%) and moves it up/down.
+export const MOCKUP_AREAS:Record<string,{file:string; top:number; width:number}> = {
+  tshirt: {file:'tee', top:28, width:60},
+  hoodie: {file:'hoodie', top:26, width:48},
+};
+export const MOCKUP_COLORS = [
+  {name:'Black', hex:'#171717'}, {name:'White', hex:'#FFFFFF'}, {name:'Navy', hex:'#1F2A44'},
+  {name:'Heather Grey', hex:'#9EA3A8'}, {name:'Red', hex:'#C8102E'},
+];
+// Real mockup photos in public/mockups, named <file>-<color>.png (color lower case, spaces as "-").
+// Every other color is the <file>-white.png photo tinted with the color. To use a real photo for a color, drop it in
+// public/mockups and add its name here, e.g. 'hoodie-black'.
+export const REAL_MOCKUPS = ['tee-black', 'tee-white'];

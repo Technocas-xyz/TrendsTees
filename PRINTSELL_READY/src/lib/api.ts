@@ -7,9 +7,10 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000
 export type ApiInterest = {category_id:number; category_name:string; category_slug:string; description:string|null; cover_url?:string|null; design_count?:number};
 // cover_url: preview of the niche's newest design (null when it has none)
 export type ApiNiche = {category_name:string; category_slug:string; count?:number; cover_url?:string|null};
-export type ApiProduct = {product_id:number; product_name:string; product_type:string; starting_price:string|number|null};
+export type ApiProduct = {product_id:number; product_name:string; product_type:string; starting_price:string|number|null; scale_percent?:number|null; offset_y?:number|null};
 export type ApiDesign = {
   public_design_code:string; title:string; description?:string|null; preview_url:string|null;
+  dark_preview_url?:string|null; scale_percent?:number|null; offset_y?:number|null; // dark shirt artwork + placement on the tee
   category_name:string|null; category_slug?:string|null;
   starting_price?:string|number|null; // list endpoint
   rating_avg?:string|number|null; rating_count?:number; // list endpoint: approved reviews only
@@ -135,6 +136,7 @@ export type ApiCartItem = {
   cart_item_id:number; public_design_code:string; title:string; product_name:string; product_type:string;
   product_variant_id:number; sku:string; color_name:string; color_hex:string|null; size_code:string;
   quantity:number; unit_price:string|number; line_total:string|number; preview_url:string|null;
+  dark_preview_url?:string|null; scale_percent?:number|null; offset_y?:number|null;
 };
 export type ApiCart = {items:ApiCartItem[]; item_count:number; subtotal:string|number};
 
@@ -466,12 +468,12 @@ export type ApiAdminDesign = {
   public_design_code:string; title:string; description:string|null; design_status:string;
   source_platform:string; source_reference:string|null; background_type:string|null;
   first_published_at:string|null; last_published_at:string|null; created_at:string; updated_at:string;
-  preview_url:string|null; artwork_url:string|null;
+  preview_url:string|null; artwork_url:string|null; dark_artwork_url:string|null;
   image:{mime_type:string|null; file_size_bytes:number|null; original_name:string|null};
   uploaded_by:string|null;
   category:{category_id:number|null; name:string|null; parent:{category_id:number; name:string}|null};
   tags:string[];
-  products:{product_id:number; product_name:string; product_type:string; is_enabled:boolean}[];
+  products:{product_id:number; product_name:string; product_type:string; is_enabled:boolean; scale_percent:number; offset_y:number}[];
   times_ordered:number;
 };
 export function getAdminDesign(code:string) {
@@ -484,9 +486,10 @@ export function createDesign(form:FormData) {
 export function updateDesign(code:string, body:{title?:string; description?:string|null; category_id?:number; tags?:string[]; product_ids?:number[]}) {
   return request<ApiAdminDesign>('PATCH', '/admin/designs/' + encodeURIComponent(code), body, true);
 }
-export function replaceDesignImage(code:string, file:File) {
+export function replaceDesignImage(code:string, file:File, allowWarnings = false) {
   const form = new FormData();
   form.append('image', file);
+  form.append('allow_warnings', allowWarnings ? 'true' : 'false');
   return request<ApiAdminDesign>('POST', '/admin/designs/' + encodeURIComponent(code) + '/image', form, true);
 }
 export function setDesignStatus(code:string, status:string) {
@@ -512,6 +515,9 @@ export function toDesign(a:ApiDesign):Design {
     category: a.category_name || '',
     colors: 0,
     image: imageUrl(a.preview_url),
+    darkImage: imageUrl(a.dark_preview_url),
+    scale: a.scale_percent === null || a.scale_percent === undefined ? null : Number(a.scale_percent),
+    offset: a.offset_y === null || a.offset_y === undefined ? null : Number(a.offset_y),
     description: a.description || null,
     swatches: (a.colors || []).map(c => ({name: c.color_name, hex: c.color_hex})),
   };
@@ -589,3 +595,25 @@ export function getAdminReturns(status:string, limit:number, offset:number) {
   return request<{items:ApiReturn[]; total:number; counts:Record<string,number>}>('GET', '/admin/returns?' + new URLSearchParams({status, limit:String(limit), offset:String(offset)}).toString(), undefined, true);
 }
 export function decideReturn(id:number, decision:'approved'|'rejected', note:string) { return request<{ok:boolean}>('POST', '/admin/returns/' + id + '/decision', {decision, note: note || undefined}, true); }
+// ---- Artwork check, dark shirt artwork, placement, fulfillment (admin) ----
+export function checkArtwork(file:File) {
+  const form = new FormData();
+  form.append('image', file);
+  return request<{warnings:string[]}>('POST', '/admin/designs/check-artwork', form, true);
+}
+export function uploadDarkImage(code:string, file:File) {
+  const form = new FormData();
+  form.append('image', file);
+  return request<ApiAdminDesign>('POST', '/admin/designs/' + encodeURIComponent(code) + '/dark-image', form, true);
+}
+export function removeDarkImage(code:string) {
+  return request<ApiAdminDesign>('DELETE', '/admin/designs/' + encodeURIComponent(code) + '/dark-image', undefined, true);
+}
+export function setPlacement(code:string, productId:number, scale_percent:number, offset_y:number) {
+  return request<ApiAdminDesign>('PUT', '/admin/designs/' + encodeURIComponent(code) + '/products/' + productId + '/placement', {scale_percent, offset_y}, true);
+}
+// Downloads / printable pages (opened in a new tab; the login cookie is sent with the request)
+export const printFilesUrl = (code:string) => API_URL + '/admin/orders/' + encodeURIComponent(code) + '/print-files';
+export const packingSlipUrl = (code:string) => API_URL + '/admin/orders/' + encodeURIComponent(code) + '/packing-slip';
+export const bulkSlipsUrl = (codes:string[]) => API_URL + '/admin/fulfillment/packing-slips?codes=' + encodeURIComponent(codes.join(','));
+export const bulkCsvUrl = (codes:string[]) => API_URL + '/admin/fulfillment/export.csv?codes=' + encodeURIComponent(codes.join(','));

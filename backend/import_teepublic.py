@@ -211,7 +211,7 @@ def main():
                                (design_id, product_id, print_area_id, is_enabled,
                                 placement_x_percent, placement_y_percent, scale_percent,
                                 mockup_status)
-                           VALUES (%s, %s, %s, true, 50, 40, 80, 'pending')""",
+                           VALUES (%s, %s, %s, true, 50, 0, 80, 'pending')""",
                         (design_id, product_id, print_area_id),
                     )
 
