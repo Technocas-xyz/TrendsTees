@@ -3,7 +3,8 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,CheckCircle2} from 'lucide-react';
 import {getShippingMethods,sendContact} from '@/lib/api';
-import {FREE_SHIPPING_LABEL,RETURN_DAYS,SHIPS_TO,STORE_NAME} from '@/lib/config';
+import {RETURN_DAYS,SHIPS_TO,STORE_NAME} from '@/lib/config';
+import {FreeLabel} from '@/components/home/FreeLabel';
 import type {InfoPageSlug} from '@/lib/routes';
 import {useApi} from '@/components/home/useApi';
 
@@ -51,7 +52,7 @@ function ContactForm(){
   </form>;
 }
 
-type Page={title:string;lead:string;body:React.ReactNode};
+type Page={title:string;lead:React.ReactNode;body:React.ReactNode};
 const PAGES:Record<InfoPageSlug,Page>={
   about:{title:'About '+STORE_NAME,lead:'Original graphic tees, designed in-house and printed just for you.',body:<>
     <h2>One in-house design team</h2>
@@ -59,21 +60,21 @@ const PAGES:Record<InfoPageSlug,Page>={
     <h2>Printed to order</h2>
     <p>Nothing sits in a warehouse. When you order, we print your design on a fresh shirt or hoodie and ship it to you. That means less waste and a print that&apos;s new when it reaches you.</p>
     <h2>Where we ship</h2>
-    <p>We ship to {SHIPS_TO} for now, with free shipping on orders over {FREE_SHIPPING_LABEL}. See <Link href="/shipping">Shipping &amp; Delivery</Link>.</p>
+    <p>We ship to {SHIPS_TO} for now, with free shipping on orders over <FreeLabel/>. See <Link href="/shipping">Shipping &amp; Delivery</Link>.</p>
     <p><Link className="ps-btn ps-btn-purple" href="/designs">Browse our designs <ArrowRight size={16}/></Link></p>
   </>},
   faq:{title:'Frequently Asked Questions',lead:'Quick answers about orders, shipping and returns.',body:<dl className="pg-faq">
     <dt>Who designs your tees?</dt><dd>Our own in-house design team. Every design is original to {STORE_NAME}.</dd>
     <dt>Do I need an account to order?</dt><dd>No. You can check out as a guest. With an <Link href="/signup">account</Link> you can see all your orders in one place.</dd>
     <dt>How long until my order arrives?</dt><dd>Each item is printed to order, which usually takes 2–5 business days. Delivery time then depends on the shipping option you choose; see <Link href="/shipping">Shipping &amp; Delivery</Link>.</dd>
-    <dt>Is shipping free?</dt><dd>Yes, Standard Shipping is free on orders over {FREE_SHIPPING_LABEL}.</dd>
+    <dt>Is shipping free?</dt><dd>Yes, Standard Shipping is free on orders over <FreeLabel/>.</dd>
     <dt>Do you ship outside the US?</dt><dd>Not yet. We ship to {SHIPS_TO} only for now.</dd>
     <dt>Can I return an item?</dt><dd>If your item arrives misprinted or defective, tell us within {RETURN_DAYS} days and we&apos;ll replace or refund it. Because everything is printed to order, we can&apos;t take back items for size or change of mind. See <Link href="/returns">Returns &amp; Exchanges</Link>.</dd>
     <dt>How do I track my order?</dt><dd>Use <Link href="/track-order">Order Tracking</Link> with your order number and the email you used at checkout.</dd>
     <dt>How do I save designs for later?</dt><dd>Tap the heart on any design. Your <Link href="/wishlist">wishlist</Link> is kept on your device.</dd>
     <dt>Still have a question?</dt><dd><Link href="/contact">Contact us</Link> and we&apos;ll get back to you.</dd>
   </dl>},
-  shipping:{title:'Shipping & Delivery',lead:`Free US shipping on orders over ${FREE_SHIPPING_LABEL}.`,body:<>
+  shipping:{title:'Shipping & Delivery',lead:<>Free US shipping on orders over <FreeLabel/>.</>,body:<>
     <h2>Where we ship</h2>
     <p>We currently ship to {SHIPS_TO} only.</p>
     <h2>Shipping options</h2>

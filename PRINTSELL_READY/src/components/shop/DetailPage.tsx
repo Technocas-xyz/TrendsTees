@@ -3,7 +3,9 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Check,Heart,Minus,Plus,Ruler,ShoppingCart,Truck} from 'lucide-react';
 import {getDesign,getDesigns,getVariants,toDesign,type ApiDesign,type ApiVariant} from '@/lib/api';
-import {DELIVERY_BUSINESS_DAYS,FREE_SHIPPING_LABEL,PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize} from '@/lib/config';
+import {useStore} from '@/lib/store';
+import {FreeLabel} from '@/components/home/FreeLabel';
+import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize} from '@/lib/config';
 import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter} from '@/components/home/HomeSections';
 import {useApi} from '@/components/home/useApi';
@@ -74,7 +76,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
           </div>}
           {tab==='shipping'&&<div className="sh-prose">
             <h2>Shipping &amp; returns</h2>
-            <p><b>Free shipping on orders over {FREE_SHIPPING_LABEL}</b> with Standard Shipping. We ship to {SHIPS_TO}.</p>
+            <p><b>Free shipping on orders over <FreeLabel/></b> with Standard Shipping. We ship to {SHIPS_TO}.</p>
             <p>Every item is printed to order, usually in {PRODUCTION_TIME}, then shipped. The estimated delivery date is shown at checkout. <Link href="/shipping">Shipping details</Link></p>
             <p>Misprinted or defective? Tell us within {RETURN_DAYS} days and we&apos;ll replace or refund it. Because items are made just for you, we can&apos;t take back items for size or change of mind. <Link href="/returns">Returns &amp; exchanges</Link></p>
           </div>}
@@ -91,6 +93,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 
 // Right column: product type, color, size, quantity, add to cart. Variants (with stock) come from GET /products/{id}/variants.
 function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:{product_id:number;product_name:string;starting_price:string|number|null}[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
+  const {deliveryDays}=useStore();
   const v=useApi(()=>getVariants(productId),'variants|'+productId);
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
   // one entry per color, in API order
@@ -186,7 +189,7 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
 
       <div className="sh-ship-box">
         <Truck aria-hidden="true"/>
-        <div><b>Estimated delivery: {businessDay(DELIVERY_BUSINESS_DAYS.min)} – {businessDay(DELIVERY_BUSINESS_DAYS.max)}</b><small>Free shipping on orders over {FREE_SHIPPING_LABEL} · Printed to order in {PRODUCTION_TIME} · Ships to {SHIPS_TO}</small></div>
+        <div><b>Estimated delivery: {businessDay(deliveryDays.min)} – {businessDay(deliveryDays.max)}</b><small>Free shipping on orders over <FreeLabel/> · Printed to order in {PRODUCTION_TIME} · Ships to {SHIPS_TO}</small></div>
       </div>
     </div>
   </div>;

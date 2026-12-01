@@ -3,13 +3,15 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,ArrowRight,Lock,Minus,Palette,Plus,RotateCcw,Shirt,ShoppingCart,Trash2,Truck} from 'lucide-react';
 import {getCartToken,getDesigns,imageUrl,toDesign,type ApiCart} from '@/lib/api';
-import {FREE_SHIPPING_THRESHOLD,FREE_SHIPPING_LABEL,RETURN_DAYS} from '@/lib/config';
+import {RETURN_DAYS} from '@/lib/config';
+import {useStore} from '@/lib/store';
 import {ProductCard} from '@/components/home/ProductCard';
 import {useApi} from '@/components/home/useApi';
 import {Breadcrumb,ColorTee,LoadState,PromoBox,errText,money,quoteWithPromo,usePromo} from './ShopBits';
 
 // Progress toward free standard shipping (by cart subtotal, the same base the checkout uses before discounts)
 export function FreeShippingBar({subtotal}:{subtotal:number}){
+  const {freeShipping:FREE_SHIPPING_THRESHOLD,freeLabel:FREE_SHIPPING_LABEL}=useStore();
   const left=Math.max(0,FREE_SHIPPING_THRESHOLD-subtotal),pct=Math.min(100,subtotal/FREE_SHIPPING_THRESHOLD*100);
   return <div className={'sh-freebar'+(left===0?' done':'')}>
     <Truck aria-hidden="true"/>
@@ -25,6 +27,7 @@ export function FreeShippingBar({subtotal}:{subtotal:number}){
 }
 
 export function CartPage({cart,error,retry,update,remove,onWish,wishlist}:{cart:ApiCart|null;error:string;retry:()=>void;update:(id:number,qty:number)=>Promise<void>;remove:(id:number)=>Promise<void>;onWish:(id:string)=>void;wishlist:string[]}){
+  const {freeShipping:FREE_SHIPPING_THRESHOLD,freeLabel:FREE_SHIPPING_LABEL}=useStore();
   const [problem,setProblem]=useState(''),[pending,setPending]=useState<number|null>(null);
   // Order summary from the server (same rules as checkout); reloads whenever the items or quantities change
   const token=getCartToken();

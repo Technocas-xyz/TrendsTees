@@ -7,7 +7,8 @@ import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter,SectionError} from '@/components/home/HomeSections';
 import {useApi} from '@/components/home/useApi';
 import Link from 'next/link';
-import {FREE_SHIPPING_LABEL,collectionImage,type Collection} from '@/lib/config';
+import {collectionImage,type Collection} from '@/lib/config';
+import {useStore} from '@/lib/store';
 import {CategoryHero,CollectionBanner,type CategoryImage} from './CategoryHero';
 import {Filters,type FilterHandlers} from './Filters';
 import {NichePills} from './NichePills';
@@ -29,10 +30,11 @@ function useIsMobile(){
 // Word used in titles for each product type (?product_type=...)
 const NOUNS:Record<string,string>={hoodie:'Hoodies',sweatshirt:'Sweatshirts',longsleeve:'Long Sleeves'};
 
-// /designs listing, and /collections/<slug> (same page, filtered by the collection from config.ts).
+// /designs listing, and /collections/<slug> (same page, filtered by the collection from admin > Collections).
 // categoryImages = banner images in public/categories (read on the server).
 export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{categoryImages:CategoryImage[];collection?:Collection|null;onWish:(id:string)=>void;wishlist:string[]}){
   const params=useSearchParams(),router=useRouter(),pathname=usePathname();
+  const {freeLabel:FREE_SHIPPING_LABEL}=useStore();
   const query=useMemo(()=>readQuery(params),[params]);
   const mobile=useIsMobile();
   const [filtersOpen,setFiltersOpen]=useState(false);
@@ -79,7 +81,8 @@ export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{ca
     :interest?.description||'Original graphic tees, designed in-house by the PrintSteez team and printed just for you.';
   // The banner image is only a background (the text is code), so it fits any title: search, hoodies, ...
   const slug=(query.category||'all').toLowerCase();
-  const heroImage=deals?null:categoryImages.find(c=>c.slug===slug)||null;
+  // banner uploaded in admin first, then public/categories/<slug>.webp
+  const heroImage=deals?null:interest?.banner_url&&!query.niche?{slug,src:imageUrl(interest.banner_url)!,width:2400,height:533}:categoryImages.find(c=>c.slug===slug)||null;
   const heroCover=heroImage?null:imageUrl(interest?.cover_url);
 
   const total=list.data?.total??null;
@@ -104,7 +107,7 @@ export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{ca
   return <main className="pl-listing">
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
-      {collection?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)}/>:
+      {collection&&collectionImage(collection)?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)!}/>:collection?<CategoryHero label="COLLECTION" title={collection.name} description={collection.description} image={null} cover={null}/>:
         <CategoryHero label={deals?'SALE':'GRAPHIC '+(typeNoun||'TEES').toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}

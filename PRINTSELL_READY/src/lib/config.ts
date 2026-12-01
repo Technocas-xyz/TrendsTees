@@ -20,7 +20,8 @@ export const PROMO_TEXT = 'for 10% Off Your First Order';
 //   category = designs in this interest (and its niches)
 // With both set, a design must match both. Add a collection here and it appears on the home page, in the
 // header "Collections" menu and at its own URL.
-export type Collection = {slug:string; name:string; alt:string; description:string; terms?:string[]; category?:string};
+// banner_url / show_on_home come from the API (admin > Collections); the list below is only the fallback when the API is down.
+export type Collection = {slug:string; name:string; alt:string; description:string; terms?:string[]; category?:string; banner_url?:string|null; show_on_home?:boolean};
 export const COLLECTIONS:Collection[] = [
   {slug:'nature', name:'Nature Collection', alt:'Nature Collection: wilderness-inspired graphic tees. Shop Collection',
    description:'Forests, mountains and wild animals: original nature graphic tees, designed in-house.',
@@ -33,7 +34,9 @@ export const COLLECTIONS:Collection[] = [
    description:'Vintage vibes on modern tees: retro, 80s and 90s classics.',
    terms:['retro','vintage','80s','90s','classic']},
 ];
-export const collectionImage = (c:Collection) => '/collections/' + c.slug + '.webp';
+// Banner: uploaded in admin, else the built-in public/collections/<slug>.webp (only for the 3 starter collections), else none.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+export const collectionImage = (c:Collection):string|null => c.banner_url ? API_BASE + c.banner_url : (['nature','anime','retro'].includes(c.slug) ? '/collections/' + c.slug + '.webp' : null);
 export const collectionHref = (c:Collection) => '/collections/' + c.slug;
 export const findCollection = (slug:string) => COLLECTIONS.find(c => c.slug === slug.toLowerCase()) || null;
 

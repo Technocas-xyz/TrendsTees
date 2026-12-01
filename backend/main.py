@@ -253,7 +253,9 @@ def get_interest_niches(category_slug: str):
                               AND (dc.category_id = c.category_id OR dc.parent_category_id = c.category_id)
                             ORDER BY d.first_published_at DESC NULLS LAST, d.design_id DESC
                             LIMIT 1
-                        ) AS cover_url
+                        ) AS cover_url,
+                        -- banner uploaded in admin (null = storefront uses public/categories/<slug>.webp)
+                        (SELECT '/media/' || bf.storage_key FROM files bf WHERE bf.file_id = c.banner_file_id) AS banner_url
                     FROM categories c
                     WHERE lower(c.category_slug) = lower(%s)
                       AND c.parent_category_id IS NULL
@@ -281,7 +283,10 @@ def get_interest_niches(category_slug: str):
                             WHERE d.category_id = n.category_id
                               AND d.design_status = 'published'
                         ) AS count,
-                        (
+                        COALESCE(
+                            -- icon uploaded in admin, else the niche's newest design
+                            (SELECT '/media/' || icf.storage_key FROM files icf WHERE icf.file_id = n.icon_file_id),
+                            (
                             SELECT '/media/' || f.storage_key
                             FROM designs d
                             JOIN files f ON f.file_id = d.preview_file_id
@@ -289,7 +294,7 @@ def get_interest_niches(category_slug: str):
                               AND d.design_status = 'published'
                             ORDER BY d.first_published_at DESC NULLS LAST, d.design_id DESC
                             LIMIT 1
-                        ) AS cover_url
+                        )) AS cover_url
                     FROM categories n
                     WHERE n.parent_category_id = %s
                       AND n.category_status = 'active'
@@ -411,6 +416,27 @@ base AS (
                 WHERE dt.design_id = d.design_id
                   AND t.tag_name ILIKE ANY(%(terms)s::text[])
            ))
+      -- featured=true: Editor's Picks only
+      AND (NOT %(featured)s OR d.is_featured)
+      -- collection: picked by hand, or matching its words and/or interest (collections table, admin > Collections)
+      AND (%(collection)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM collections col
+            WHERE lower(col.collection_slug) = lower(%(collection)s)
+              AND col.collection_status = 'active'
+              AND (
+                EXISTS (SELECT 1 FROM collection_designs cd
+                        WHERE cd.collection_id = col.collection_id AND cd.design_id = d.design_id)
+                OR ((cardinality(col.match_terms) > 0 OR col.category_slug IS NOT NULL)
+                    AND (col.category_slug IS NULL
+                         OR lower(c.category_slug) = lower(col.category_slug)
+                         OR lower(pc.category_slug) = lower(col.category_slug))
+                    AND (cardinality(col.match_terms) = 0
+                         OR d.title ILIKE ANY(SELECT '%%' || w || '%%' FROM unnest(col.match_terms) w)
+                         OR EXISTS (SELECT 1 FROM design_tags dt3 JOIN tags t3 ON t3.tag_id = dt3.tag_id
+                                    WHERE dt3.design_id = d.design_id
+                                      AND t3.tag_name ILIKE ANY(SELECT '%%' || w || '%%' FROM unnest(col.match_terms) w))))
+              )
+          ))
       AND (%(product_type)s::text IS NULL OR EXISTS (
             -- enabled for an active product of this type
             SELECT 1
@@ -489,9 +515,12 @@ def parse_terms(raw: str | None) -> list[str] | None:
     return patterns or None
 
 
-def design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms=None) -> dict:
+def design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms=None,
+                         collection=None, featured=False) -> dict:
     """Named parameters for DESIGNS_BASE_SQL + DESIGNS_FILTER_SQL. Empty strings mean "no filter"."""
     return {
+        "collection": collection or None,
+        "featured": bool(featured),
         "terms": parse_terms(terms),
         "slug": category_slug or None,
         # ILIKE pattern built here and passed as a parameter
@@ -517,12 +546,14 @@ def get_designs(
     sizes: str | None = Query(default=None, max_length=500, description='Comma separated size codes, e.g. "XS,M"'),
     colors: str | None = Query(default=None, max_length=1000, description='Comma separated color names, e.g. "Black,Navy"'),
     terms: str | None = Query(default=None, max_length=400, description='Comma separated words; title or a tag contains any of them (collections)'),
+    collection: str | None = Query(default=None, max_length=140, description='Collection slug (admin > Collections)'),
+    featured: bool = False,
     sort: Literal["newest", "price_asc", "price_desc", "popular"] = "newest",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
     # The same filter values are used by the list query and the total query
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured)
 
     try:
         with get_connection() as conn:
@@ -602,10 +633,12 @@ def get_design_facets(
     sizes: str | None = Query(default=None, max_length=500),
     colors: str | None = Query(default=None, max_length=1000),
     terms: str | None = Query(default=None, max_length=400),
+    collection: str | None = Query(default=None, max_length=140),
+    featured: bool = False,
 ):
     # Counts for the listing sidebar. Same filters as GET /designs; each facet ignores its own
     # filter and applies all the others, so choosing "M" still shows the counts of the other sizes.
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured)
 
     def without(*keys):
         return {**params, **{k: None for k in keys}}
@@ -1391,6 +1424,49 @@ SHIPPING_METHODS = {
 
 mailer.get_connection = get_connection
 
+
+def read_settings(cursor, keys=None):
+    """system_settings as {key: value}. Values are JSON (numbers, text, objects). Missing table rows are skipped."""
+    if keys:
+        cursor.execute("SELECT setting_key, setting_value FROM system_settings WHERE setting_key = ANY(%s)", (list(keys),))
+    else:
+        cursor.execute("SELECT setting_key, setting_value FROM system_settings")
+    return {row["setting_key"]: row["setting_value"] for row in cursor.fetchall()}
+
+
+def live_shipping_methods(cursor):
+    """SHIPPING_METHODS with the prices, days and free-shipping threshold from admin > Settings.
+    Express is left out when it is switched off there."""
+    st = read_settings(cursor, ["free_shipping_threshold", "standard_shipping_price", "standard_shipping_days",
+                                "express_shipping_enabled", "express_shipping_price", "express_shipping_days"])
+    methods = {code: dict(m) for code, m in SHIPPING_METHODS.items()}
+
+    def money(value, default):
+        try:
+            return Decimal(str(value)).quantize(Decimal("0.01")) if value is not None else default
+        except Exception:
+            return default
+
+    std, exp = methods["standard"], methods["express"]
+    std["price"] = money(st.get("standard_shipping_price"), std["price"])
+    free = st.get("free_shipping_threshold")
+    std["free_over"] = None if free in (None, "", 0) else money(free, std["free_over"])
+    exp["price"] = money(st.get("express_shipping_price"), exp["price"])
+    for m, key in ((std, "standard_shipping_days"), (exp, "express_shipping_days")):
+        days = st.get(key)
+        if isinstance(days, dict) and isinstance(days.get("min"), int) and isinstance(days.get("max"), int):
+            m["min_days"], m["max_days"] = days["min"], days["max"]
+    if st.get("express_shipping_enabled") is False:
+        methods.pop("express")
+    return methods
+
+
+def shipping_method(cursor, code):
+    methods = live_shipping_methods(cursor)
+    if code not in methods:
+        raise HTTPException(status_code=422, detail="This shipping method is not available.")
+    return methods[code]
+
 # Simple email format check (no extra library needed)
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
@@ -1479,7 +1555,7 @@ def tax_rate_for(cursor, country_code, state_region):
 
 def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, email=None, lock_promo=False,
                     country_code=None, state_region=None):
-    method = SHIPPING_METHODS[shipping_method_code]
+    method = shipping_method(cursor, shipping_method_code)
 
     # Step 1: cart items with CURRENT prices (items saved for later are not ordered)
     cursor.execute(
@@ -1628,8 +1704,13 @@ def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, emai
 
 @app.get("/shipping-methods")
 def get_shipping_methods():
-    # Static list for now
-    return list(SHIPPING_METHODS.values())
+    # Prices, days and free shipping come from admin > Settings
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                return list(live_shipping_methods(cursor).values())
+    except psycopg.Error as e:
+        raise db_error_503(e)
 
 
 @app.get("/cart/{cart_token}/quote")
@@ -1655,7 +1736,7 @@ def get_cart_quote(
 
                 quote = calculate_quote(cursor, cart["cart_id"], shipping_method_code, promo_code,
                                         country_code="US", state_region=state)
-                method = SHIPPING_METHODS[shipping_method_code]
+                method = shipping_method(cursor, shipping_method_code)
                 return {
                     "shipping_method_code": shipping_method_code,
                     "free_over": method["free_over"],
@@ -3263,6 +3344,8 @@ def get_admin_dashboard(request: Request, days: int = Query(30)):
                 cursor.execute("SELECT EXISTS (SELECT 1 FROM inventory_stock) AS has_rows")
                 has_inventory = cursor.fetchone()["has_rows"]
                 low_stock = []
+                threshold = read_settings(cursor, ["low_stock_threshold"]).get("low_stock_threshold")
+                threshold = threshold if isinstance(threshold, int) and threshold >= 0 else LOW_STOCK_THRESHOLD
                 if has_inventory:
                     cursor.execute(
                         """
@@ -3276,7 +3359,7 @@ def get_admin_dashboard(request: Request, days: int = Query(30)):
                         ORDER BY available, p.product_name
                         LIMIT 5
                         """,
-                        (LOW_STOCK_THRESHOLD,),
+                        (threshold,),
                     )
                     low_stock = cursor.fetchall()
 
@@ -3307,7 +3390,7 @@ def get_admin_dashboard(request: Request, days: int = Query(30)):
                     "activity": activity,
                     "inventory": {
                         "has_inventory": has_inventory,
-                        "threshold": LOW_STOCK_THRESHOLD,
+                        "threshold": threshold,
                         "low_stock": low_stock,
                     },
                 }
@@ -6538,3 +6621,8 @@ def delete_review(review_id: int, request: Request):
                     return {"deleted": review_id}
     except psycopg.Error as e:
         raise db_error_503(e)
+
+
+# Admin catalog, store settings, customers, reports and the admin bulk import (admin_catalog.py)
+import admin_catalog  # noqa: E402  (needs everything above)
+admin_catalog.register(app)

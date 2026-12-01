@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import {COPYRIGHT_YEAR,SHOW_PAYMENT_ICONS,SOCIAL_LINKS,STORE_NAME,productTypeHref} from '@/lib/config';
+import {COPYRIGHT_YEAR,SHOW_PAYMENT_ICONS,STORE_NAME,productTypeHref} from '@/lib/config';
+import {useStore} from '@/lib/store';
 import {Logo} from './Logo';
 import {useProductTypes} from './useProductTypes';
 
@@ -8,7 +9,7 @@ const POLICIES:[string,string][]=[['Privacy Policy','/privacy'],['Terms of Servi
 
 const svg={width:20,height:20,viewBox:'0 0 24 24','aria-hidden':true};
 const line={fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round' as const,strokeLinejoin:'round' as const};
-const SOCIAL_ICONS:{key:keyof typeof SOCIAL_LINKS;name:string;icon:React.ReactNode}[]=[
+const SOCIAL_ICONS:{key:string;name:string;icon:React.ReactNode}[]=[
   {key:'instagram',name:'Instagram',icon:<svg {...svg} {...line}><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>},
   {key:'tiktok',name:'TikTok',icon:<svg {...svg} fill="currentColor"><path d="M16.6 2h-3.4v13.3a2.9 2.9 0 1 1-2.9-2.9c.3 0 .6 0 .9.1V9.1a6.3 6.3 0 1 0 5.4 6.2V8.6a7.9 7.9 0 0 0 4.4 1.4V6.6a4.4 4.4 0 0 1-4.4-4.6z"/></svg>},
   {key:'youtube',name:'YouTube',icon:<svg {...svg} fill="currentColor"><path fillRule="evenodd" d="M22 8.2a3 3 0 0 0-2.1-2.1C18 5.6 12 5.6 12 5.6s-6 0-7.9.5A3 3 0 0 0 2 8.2 31 31 0 0 0 1.6 12 31 31 0 0 0 2 15.8a3 3 0 0 0 2.1 2.1c1.9.5 7.9.5 7.9.5s6 0 7.9-.5a3 3 0 0 0 2.1-2.1c.4-1.2.4-3.8.4-3.8s0-2.6-.4-3.8zM10 15.1V8.9l5.2 3.1z"/></svg>},
@@ -17,13 +18,15 @@ const SOCIAL_ICONS:{key:keyof typeof SOCIAL_LINKS;name:string;icon:React.ReactNo
 ];
 // Only https URLs are used; an empty or invalid URL hides that icon
 const socialUrl=(raw:string)=>{try{const u=new URL(raw.trim());return u.protocol==='https:'?u.href:null}catch{return null}};
-const SOCIALS=SOCIAL_ICONS.map(s=>({...s,url:socialUrl(SOCIAL_LINKS[s.key])})).filter(s=>s.url);
 
 function Pay({label,bg='#fff',fg='#111827',size=11}:{label:string;bg?:string;fg?:string;size?:number}){
   return <svg className="ps-pay" viewBox="0 0 48 30" role="img" aria-label={label}><rect width="48" height="30" rx="4" fill={bg}/><text x="24" y="19" textAnchor="middle" fontSize={size} fontWeight="800" fontFamily="Arial,sans-serif" fill={fg}>{label}</text></svg>;
 }
 
 export function SiteFooter(){
+  // Social links from admin > Settings (config.ts SOCIAL_LINKS as fallback)
+  const {social}=useStore();
+  const SOCIALS=SOCIAL_ICONS.map(s=>({...s,url:socialUrl(social[s.key]||'')})).filter(s=>s.url);
   // Hoodies (and any other product type) only while it has an active product
   const types=useProductTypes()||[];
   const hoodies=types.find(t=>t.slug==='hoodie');
