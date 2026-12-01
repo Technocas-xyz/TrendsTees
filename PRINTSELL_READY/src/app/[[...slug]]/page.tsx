@@ -7,6 +7,7 @@ import type {CategoryImage} from '@/components/listing/CategoryHero';
 import type {Metadata} from 'next';
 import {isKnownPath} from '@/lib/routes';
 import {STORE_NAME} from '@/lib/config';
+import {metadataFor,designJsonLd} from '@/lib/seo';
 
 // Width and height from an image header: WebP (VP8 / VP8L / VP8X chunk) or PNG (IHDR chunk). null for anything else.
 async function imageSize(file:string){
@@ -44,9 +45,12 @@ async function categoryImages():Promise<CategoryImage[]>{
 }
 
 // Unknown URLs get the "Page not found" title (not-found.tsx's own metadata is not used when notFound() is called here)
-export async function generateMetadata({params}:{params:Promise<{slug?:string[]}>}):Promise<Metadata>{
+export async function generateMetadata({params,searchParams}:{params:Promise<{slug?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>}):Promise<Metadata>{
   const {slug=[]}=await params;
-  return isKnownPath('/'+slug.join('/'))?{}:{title:'Page not found | '+STORE_NAME,robots:{index:false}};
+  if(!isKnownPath('/'+slug.join('/')))return {title:'Page not found | '+STORE_NAME,robots:{index:false}};
+  const sp=await searchParams,q:Record<string,string|undefined>={};
+  for(const k of ['category','search','sort'])q[k]=Array.isArray(sp[k])?sp[k]?.[0]:sp[k] as string|undefined;
+  return metadataFor(slug.map(decodeURIComponent),q);
 }
 
 export default async function Route({params}:{params:Promise<{slug?:string[]}>}) {
@@ -55,5 +59,7 @@ export default async function Route({params}:{params:Promise<{slug?:string[]}>})
   // Unknown URL: real HTTP 404 with the PrintSteez "page not found" page (app/not-found.tsx)
   if(!isKnownPath(route))notFound();
   const images=slug[0]==='designs'&&slug.length===1?await categoryImages():[];
-  return <Suspense><Site path={route} categoryImages={images}/></Suspense>;
+  // Design pages: structured data for Google (product, price, rating, breadcrumb)
+  const ld=slug[0]==='designs'&&slug.length===2?await designJsonLd(slug[1]):null;
+  return <>{ld&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(ld).replace(/</g,'\\u003c')}}/>}<Suspense><Site path={route} categoryImages={images}/></Suspense></>;
 }

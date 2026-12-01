@@ -16,6 +16,7 @@ export type ApiDesign = {
   rating_avg?:string|number|null; rating_count?:number; // list endpoint: approved reviews only
   colors?:{color_name:string; color_hex:string|null}[]; // list endpoint: colors the design is available in
   products?:ApiProduct[]; // detail endpoint
+  tags?:string[]; // detail endpoint
 };
 
 // Full image URL for a path like "/media/designs/x.jpg" (null if there is no image)
@@ -77,10 +78,10 @@ export function getNiches(slug:string) {
 
 // minOrders: only designs ordered at least this many times (used for Bestsellers)
 // sizes / colors: designs available in ANY of these size codes / color names (sent comma separated)
-export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; collection?:string; featured?:boolean; limit?:number; offset?:number};
+export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; collection?:string; featured?:boolean; tag?:string; limit?:number; offset?:number};
 
 // Query string for the filters shared by GET /designs and GET /designs/facets
-function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms, collection, featured}:DesignParams) {
+function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms, collection, featured, tag}:DesignParams) {
   const q = new URLSearchParams();
   if (minOrders) q.set('min_orders', String(minOrders));
   if (categorySlug) q.set('category_slug', categorySlug);
@@ -93,6 +94,7 @@ function designFilterQuery({categorySlug, search, priceMin, priceMax, productTyp
   if (terms && terms.length) q.set('terms', terms.join(','));
   if (collection) q.set('collection', collection);
   if (featured) q.set('featured', 'true');
+  if (tag) q.set('tag', tag);
   return q;
 }
 
@@ -700,3 +702,26 @@ export function importDesigns(sheet:File, images:File[], opts:{dryRun:boolean; a
   f.append('dry_run', String(opts.dryRun)); f.append('allow_opaque', String(opts.allowOpaque)); f.append('create_categories', String(opts.createCategories));
   return adm<{ok:boolean; dry_run?:boolean; imported:number; rows:ApiImportRow[]}>('POST', '/admin/designs/import', f);
 }
+
+// ---------------------------------------------------------------- Account: wishlist + address book (customer_extras.py)
+const me = <T,>(method:string, path:string, body?:unknown) => request<T>(method, path, body, true);
+export const getMyWishlist = () => me<{codes:string[]}>('GET', '/me/wishlist');
+export const mergeMyWishlist = (codes:string[]) => me<{codes:string[]}>('POST', '/me/wishlist/merge', {codes});
+export const addToMyWishlist = (code:string) => me<{codes:string[]}>('PUT', '/me/wishlist/' + encodeURIComponent(code));
+export const removeFromMyWishlist = (code:string) => me<{codes:string[]}>('DELETE', '/me/wishlist/' + encodeURIComponent(code));
+
+export type ApiAddress = {address_id:number; address_label:string; recipient_name:string; phone_number:string; line_1:string; line_2:string|null;
+  city:string; state_region:string; postal_code:string; country_code:string; is_default_shipping:boolean};
+export type ApiSavedAddressBody = Omit<ApiAddress,'address_id'>;
+export const getMyAddresses = () => me<ApiAddress[]>('GET', '/me/addresses');
+export const addMyAddress = (b:ApiSavedAddressBody) => me<ApiAddress[]>('POST', '/me/addresses', b);
+export const updateMyAddress = (id:number, b:ApiSavedAddressBody) => me<ApiAddress[]>('PUT', '/me/addresses/' + id, b);
+export const deleteMyAddress = (id:number) => me<ApiAddress[]>('DELETE', '/me/addresses/' + id);
+
+// ---------------------------------------------------------------- /find directory
+export type ApiDirectory = {
+  interests:{name:string; slug:string; designs:number; niches:{name:string; slug:string; designs:number}[]}[];
+  collections:{name:string; slug:string}[];
+  tags:{tag:string; designs:number}[];
+};
+export const getDirectory = () => get<ApiDirectory>('/directory');

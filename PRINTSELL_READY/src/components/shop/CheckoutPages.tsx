@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {ArrowLeft,ArrowRight,Check,CreditCard,Lock,Mail,MapPin,Package,Phone,ShieldCheck,Smartphone,Truck,Wallet} from 'lucide-react';
-import {ApiError,createCheckout,getCartQuote,getCartToken,getCities,getCountries,getMe,getShippingMethods,getStates,imageUrl,placeOrder,type ApiCart,type ApiQuote} from '@/lib/api';
+import {ApiError,createCheckout,getCartQuote,getCartToken,getCities,getCountries,getMe,getMyAddresses,addMyAddress,getShippingMethods,getStates,imageUrl,placeOrder,type ApiCart,type ApiQuote,type ApiAddress} from '@/lib/api';
 import type {Shipping} from '@/components/data';
 import {RETURN_DAYS} from '@/lib/config';
 import {FreeLabel} from '@/components/home/FreeLabel';
@@ -64,7 +64,18 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
   const countries=useApi(getCountries,'countries'),states=useApi(async()=>form.country?await getStates(form.country):[],'states|'+form.country),cities=useApi(async()=>form.stateId?await getCities(form.stateId):[],'cities|'+form.stateId);
   const billStates=useApi(async()=>!sameBilling&&bill.country?await getStates(bill.country):[],'bstates|'+sameBilling+bill.country),billCities=useApi(async()=>!sameBilling&&bill.stateId?await getCities(bill.stateId):[],'bcities|'+sameBilling+bill.stateId);
   const setB=(k:keyof Billing,v:string)=>{setBill(b=>({...b,[k]:v}));setError('')};
-  useEffect(()=>{getMe().then(u=>{if(!u)return;setForm(f=>({...f,email:f.email||u.email}));const [fn,ln]=splitName(u.full_name);setFirst(v=>v||fn);setLast(v=>v||ln)}).catch(()=>{})},[]);
+  // Signed in: saved addresses (account > Addresses) can fill the form; a new address can be saved after the order
+  const [saved,setSaved]=useState<ApiAddress[]|null>(null),[pendingState,setPendingState]=useState(''),[saveAddr,setSaveAddr]=useState(true);
+  useEffect(()=>{getMe().then(u=>{if(!u)return;setForm(f=>({...f,email:f.email||u.email}));const [fn,ln]=splitName(u.full_name);setFirst(v=>v||fn);setLast(v=>v||ln);
+    getMyAddresses().then(list=>{setSaved(list);const d=list.find(a=>a.is_default_shipping);if(d)pickSaved(d)}).catch(()=>{})}).catch(()=>{})},[]);
+  function pickSaved(a:ApiAddress){
+    const [fn,ln]=splitName(a.recipient_name);setFirst(fn);setLast(ln);
+    setForm(f=>({...f,country:a.country_code,stateId:'',state:'',city:a.city,address:a.line_1,apartment:a.line_2||'',zip:a.postal_code,phone:a.phone_number||f.phone}));
+    setPendingState(a.state_region);setSaveAddr(false);setErrs({});setError('');
+  }
+  // the state list loads after the country is set: then pick the saved state (by name or code)
+  useEffect(()=>{if(!pendingState||!states.data)return;const st=states.data.find(x=>x.state_name.toLowerCase()===pendingState.toLowerCase()||(x as {state_code?:string}).state_code?.toLowerCase()===pendingState.toLowerCase());
+    if(st)setForm(f=>({...f,stateId:String(st.state_id),state:st.state_name}));setPendingState('')},[states.data,pendingState]);
   useEffect(()=>{const list=countries.data;if(list&&list.length===1)setForm(f=>f.country?f:{...f,country:list[0].code})},[countries.data]);
   useEffect(()=>{const list=methods.data;if(list&&list.length&&!list.some(x=>x.code===form.shippingMethod))setForm(f=>({...f,shippingMethod:list[0].code}))},[methods.data]);
   // live totals for the chosen shipping method (same rules as the final quote; no address needed)
@@ -111,6 +122,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
       const r=await placeOrder(created.checkout_session_id,token);
       writeSession(LAST_ORDER_KEY,{code:r.order_public_code,total:Number(r.order_total),email:form.email.trim()});
       clearSession(CHECKOUT_KEY);promo.set('');onOrderPlaced();
+      if(saved&&saveAddr)addMyAddress({address_label:saved.length?'Address '+(saved.length+1):'Home',recipient_name:fullName,phone_number:phone,line_1:address.line_1,line_2:address.line_2||null,city:address.city,state_region:address.state_region,postal_code:address.postal_code,country_code:address.country_code,is_default_shipping:saved.length===0}).catch(()=>{});
       // Stripe mode: the customer pays on Stripe's page, which sends them back to Track Order
       if(r.payment_url){window.location.href=r.payment_url;return}
       router.push('/checkout/confirmation');
@@ -139,6 +151,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
           </Section>
 
           <Section n={2} title="Shipping Address" sub="Where should we send your tees?">
+            {saved&&saved.length>0&&<div className="sh-saved-addr"><span>Saved addresses:</span>{saved.map(a=><button type="button" key={a.address_id} onClick={()=>pickSaved(a)}><b>{a.address_label}</b> {a.line_1}, {a.city}</button>)}</div>}
             <div className="sh-grid">
               <label className="sh-field">First Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="given-name" value={first} onChange={e=>{setFirst(e.target.value);setErrs(x=>({...x,first:undefined}))}} aria-invalid={!!errs.first} aria-describedby={errs.first?'err-first':undefined}/></span>{fieldError('err-first',errs.first)}</label>
               <label className="sh-field">Last Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="family-name" value={last} onChange={e=>{setLast(e.target.value);setErrs(x=>({...x,last:undefined}))}} aria-invalid={!!errs.last} aria-describedby={errs.last?'err-last':undefined}/></span>{fieldError('err-last',errs.last)}</label>
@@ -156,6 +169,7 @@ export function CheckoutShippingPage({cart,onOrderPlaced}:{cart:ApiCart|null;onO
 
           <Section n={3} title="Billing Address">
             <label className="sh-check"><input type="checkbox" checked={sameBilling} onChange={e=>setSameBilling(e.target.checked)}/> Billing same as shipping</label>
+            {saved&&<label className="sh-check"><input type="checkbox" checked={saveAddr} onChange={e=>setSaveAddr(e.target.checked)}/> Save this address to my account</label>}
             {!sameBilling&&<div className="sh-grid">
               <label className="sh-field">First Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing given-name" value={bill.first} onChange={e=>setB('first',e.target.value)}/></span></label>
               <label className="sh-field">Last Name <i aria-hidden="true">*</i><span className="sh-input"><input required autoComplete="billing family-name" value={bill.last} onChange={e=>setB('last',e.target.value)}/></span></label>

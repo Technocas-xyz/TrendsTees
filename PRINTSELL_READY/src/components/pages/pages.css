@@ -73,3 +73,11 @@
 .pg-404-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin-top:22px;font-size:14px;font-weight:600}
 
 @media(max-width:899px){.pg-wrap{padding:0 16px}.pg-card{padding:20px 18px}.pg-head h1{font-size:27px}.pg-404-code{font-size:84px}}
+/* /find directory */
+.pg-find{margin-bottom:18px}.pg-find h2{margin:0 0 14px;font-size:20px}
+.pg-find-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px}
+.pg-find-main{font-weight:800;color:var(--ps-ink,#111827);text-decoration:none}
+.pg-find ul{list-style:none;margin:6px 0 0;padding:0 0 0 10px;display:flex;flex-direction:column;gap:4px}
+.pg-find a{color:inherit;text-decoration:none}.pg-find a:hover{color:#6d28d9}.pg-find small{color:#6b7280;font-weight:500}
+.pg-find-tags{display:flex;flex-wrap:wrap;gap:8px}
+.pg-find-tags a{border:1px solid #e5e7eb;border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px;background:#fff}

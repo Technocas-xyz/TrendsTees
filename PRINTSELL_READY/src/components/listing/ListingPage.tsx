@@ -32,7 +32,8 @@ const NOUNS:Record<string,string>={hoodie:'Hoodies',sweatshirt:'Sweatshirts',lon
 
 // /designs listing, and /collections/<slug> (same page, filtered by the collection from admin > Collections).
 // categoryImages = banner images in public/categories (read on the server).
-export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{categoryImages:CategoryImage[];collection?:Collection|null;onWish:(id:string)=>void;wishlist:string[]}){
+// tag: /tag/<tag> page (designs with that tag)
+export function ListingPage({categoryImages,collection=null,tag=null,onWish,wishlist}:{categoryImages:CategoryImage[];collection?:Collection|null;tag?:string|null;onWish:(id:string)=>void;wishlist:string[]}){
   const params=useSearchParams(),router=useRouter(),pathname=usePathname();
   const {freeLabel:FREE_SHIPPING_LABEL}=useStore();
   const query=useMemo(()=>readQuery(params),[params]);
@@ -53,8 +54,9 @@ export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{ca
   const go=(changes:Record<string,string>,replace=false)=>replace?router.replace(hrefWith(changes),{scroll:false}):router.push(hrefWith(changes),{scroll:false});
   const toResults=()=>results.current?.scrollIntoView({behavior:'smooth',block:'start'});
 
-  const filters=apiFilters(query,collection);
-  const pageParams={...filters,sort:query.sort||undefined,limit:PER_PAGE,offset:(query.page-1)*PER_PAGE};
+  const filters=apiFilters(query,collection,tag);
+  // with a search and no sort chosen, the best title matches come first
+  const pageParams={...filters,sort:query.sort||(query.search?'relevance':undefined),limit:PER_PAGE,offset:(query.page-1)*PER_PAGE};
 
   // Interest name, description, cover and niches. An unknown slug (or a niche slug used as category) is not an error.
   const info=useApi(async()=>{
@@ -88,7 +90,9 @@ export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{ca
   const total=list.data?.total??null;
   const pages=total?Math.ceil(total/PER_PAGE):0;
   const what=nicheName||interestName;
-  const heading=total===null?'':collection
+  const heading=total===null?'':tag
+    ?total.toLocaleString()+(total===1?' design':' designs')+' tagged "'+tag+'"'
+    :collection
     ?total.toLocaleString()+(total===1?' design':' designs')+' in the '+collection.name
     :query.search&&!what
     ?total.toLocaleString()+(total===1?' result':' results')+' for "'+query.search+'"'
@@ -107,7 +111,7 @@ export function ListingPage({categoryImages,collection=null,onWish,wishlist}:{ca
   return <main className="pl-listing">
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
-      {collection&&collectionImage(collection)?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)!}/>:collection?<CategoryHero label="COLLECTION" title={collection.name} description={collection.description} image={null} cover={null}/>:
+      {collection&&collectionImage(collection)?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)!}/>:tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={collection.name} description={collection.description} image={null} cover={null}/>:
         <CategoryHero label={deals?'SALE':'GRAPHIC '+(typeNoun||'TEES').toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}

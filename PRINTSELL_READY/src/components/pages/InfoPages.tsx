@@ -128,8 +128,38 @@ const PAGES:Record<InfoPageSlug,Page>={
     <h2>Browser storage</h2>
     <p>To make the shop work, we keep a few things in your browser&apos;s storage:</p>
     <ul><li>your cart (so it&apos;s still there when you come back),</li><li>your wishlist,</li><li>designs you viewed recently,</li><li>checkout details while you complete an order (cleared when you close the tab).</li></ul>
-    <h2>No tracking</h2>
-    <p>We don&apos;t use advertising or analytics cookies. You can clear cookies and site data at any time in your browser settings; you&apos;ll be signed out and your cart and wishlist will be emptied on that device.</p>
+    <h2>Analytics and advertising cookies</h2>
+    <p>If you choose <b>Accept</b> in the cookie banner, we may load Google Analytics (to count visits and see which pages are popular) and the Meta Pixel (to measure our ads). If you choose <b>Reject</b>, or don&apos;t choose, neither is loaded. You can change your choice at any time with the &quot;Cookie settings&quot; link in the footer.</p>
+    <p>You can also clear cookies and site data in your browser settings; you&apos;ll be signed out and your cart and wishlist will be emptied on that device (a signed-in wishlist stays saved in your account).</p>
+  </>},
+  dmca:{title:'Copyright & DMCA',lead:`How ${STORE_NAME} handles copyright and trademark concerns. Last updated ${UPDATED}.`,body:<>
+    <h2>Our designs</h2>
+    <p>Every design on {STORE_NAME} is made by our in-house design team. We respect the intellectual property of others and expect our own designs to be respected too.</p>
+    <h2>Report a copyright or trademark problem</h2>
+    <p>If you believe a design on {STORE_NAME} uses your copyrighted work or trademark without permission, send us a notice through our <Link href="/contact">contact page</Link> with:</p>
+    <ul>
+      <li>your name, address, phone number and email,</li>
+      <li>a description of the work you own (or a link to it),</li>
+      <li>the link to the design on {STORE_NAME} you believe infringes it,</li>
+      <li>a statement that you believe in good faith the use is not authorized by you, your agent or the law,</li>
+      <li>a statement, under penalty of perjury, that the information is accurate and that you are the owner or authorized to act for the owner,</li>
+      <li>your physical or electronic signature.</li>
+    </ul>
+    <h2>What we do</h2>
+    <p>We review every complete notice promptly. When a notice is valid we remove the design from the store and let you know. If you think a design was removed by mistake, you can send a counter-notice with the same details.</p>
+  </>},
+  accessibility:{title:'Accessibility',lead:`We want ${STORE_NAME} to work for everyone. Last updated ${UPDATED}.`,body:<>
+    <h2>Our commitment</h2>
+    <p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 at level AA. The store works with a keyboard, every image has a text description, form fields have labels, and colors have strong contrast.</p>
+    <h2>What we have done</h2>
+    <ul>
+      <li>All pages can be used with a keyboard, with a visible focus outline.</li>
+      <li>Menus, filters and pop-ups can be closed with the Escape key.</li>
+      <li>Product images and banners have alternative text.</li>
+      <li>The site works on phones, tablets and computers, and with browser zoom up to 200%.</li>
+    </ul>
+    <h2>Need help or found a problem?</h2>
+    <p>If something on the site is hard to use for you, tell us through our <Link href="/contact">contact page</Link> and we will help you place your order and fix the problem.</p>
   </>},
 };
 

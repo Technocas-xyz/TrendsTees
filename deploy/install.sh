@@ -153,7 +153,14 @@ sed -i 's/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=/' "$BE/.env"
 # ---------- 6. Frontend ----------
 log "Building frontend"
 FE="$APP_DIR/PRINTSELL_READY"
-echo "NEXT_PUBLIC_API_URL=$SITE_URL/api" > "$FE/.env.production"
+# Public API + site address (SEO links, sitemap). The server side reads the API directly on 127.0.0.1.
+# Analytics: put GA / Meta Pixel ids in /etc/trendstees/frontend.env (they load only after the visitor accepts cookies).
+{
+  echo "NEXT_PUBLIC_API_URL=$SITE_URL/api"
+  echo "NEXT_PUBLIC_SITE_URL=$SITE_URL"
+  echo "API_INTERNAL_URL=http://127.0.0.1:8000"
+  [ -f /etc/trendstees/frontend.env ] && grep -E '^NEXT_PUBLIC_(GA_ID|META_PIXEL_ID)=[A-Za-z0-9-]*$' /etc/trendstees/frontend.env || true
+} > "$FE/.env.production"
 chown "$APP_USER:$APP_USER" "$FE/.env.production"
 sudo -u "$APP_USER" bash -c "cd '$FE' && npm ci --no-audit --no-fund && npm run build"
 

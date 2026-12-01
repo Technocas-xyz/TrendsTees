@@ -405,7 +405,10 @@ base AS (
       AND (%(slug)s::text IS NULL
            OR lower(c.category_slug) = lower(%(slug)s)
            OR lower(pc.category_slug) = lower(%(slug)s))
-      AND (%(search)s::text IS NULL OR d.title ILIKE %(search)s)
+      -- search: the title or one of the design's tags contains the words
+      AND (%(search)s::text IS NULL OR d.title ILIKE %(search)s OR EXISTS (
+            SELECT 1 FROM design_tags dt5 JOIN tags t5 ON t5.tag_id = dt5.tag_id
+            WHERE dt5.design_id = d.design_id AND t5.tag_name ILIKE %(search)s))
       -- terms (collections): the title or one of the design's tags contains ANY of the words
       AND (%(terms)s::text[] IS NULL
            OR d.title ILIKE ANY(%(terms)s::text[])
@@ -416,6 +419,10 @@ base AS (
                 WHERE dt.design_id = d.design_id
                   AND t.tag_name ILIKE ANY(%(terms)s::text[])
            ))
+      -- tag: designs with exactly this tag (/tag/<tag> pages)
+      AND (%(tag)s::text IS NULL OR EXISTS (
+            SELECT 1 FROM design_tags dt4 JOIN tags t4 ON t4.tag_id = dt4.tag_id
+            WHERE dt4.design_id = d.design_id AND lower(t4.tag_name) = lower(%(tag)s)))
       -- featured=true: Editor's Picks only
       AND (NOT %(featured)s OR d.is_featured)
       -- collection: picked by hand, or matching its words and/or interest (collections table, admin > Collections)
@@ -516,11 +523,14 @@ def parse_terms(raw: str | None) -> list[str] | None:
 
 
 def design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms=None,
-                         collection=None, featured=False) -> dict:
+                         collection=None, featured=False, tag=None) -> dict:
     """Named parameters for DESIGNS_BASE_SQL + DESIGNS_FILTER_SQL. Empty strings mean "no filter"."""
     return {
         "collection": collection or None,
         "featured": bool(featured),
+        "tag": (tag or "").strip() or None,
+        # relevance sort: title starting with / containing the search words
+        "search_prefix": f"{search}%" if search else None,
         "terms": parse_terms(terms),
         "slug": category_slug or None,
         # ILIKE pattern built here and passed as a parameter
@@ -548,12 +558,13 @@ def get_designs(
     terms: str | None = Query(default=None, max_length=400, description='Comma separated words; title or a tag contains any of them (collections)'),
     collection: str | None = Query(default=None, max_length=140, description='Collection slug (admin > Collections)'),
     featured: bool = False,
-    sort: Literal["newest", "price_asc", "price_desc", "popular"] = "newest",
+    tag: str | None = Query(default=None, max_length=40),
+    sort: Literal["newest", "price_asc", "price_desc", "popular", "relevance"] = "newest",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
     # The same filter values are used by the list query and the total query
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag)
 
     try:
         with get_connection() as conn:
@@ -565,10 +576,13 @@ def get_designs(
                     + DESIGNS_FILTER_SQL
                     + """
                     ORDER BY
+                        -- relevance (with a search): title starts with it, then title contains it, then tag matches
+                        CASE WHEN %(sort)s = 'relevance' AND %(search_prefix)s::text IS NOT NULL THEN
+                            CASE WHEN title ILIKE %(search_prefix)s THEN 0 WHEN title ILIKE %(search)s THEN 1 ELSE 2 END END ASC,
                         CASE WHEN %(sort)s = 'price_asc' THEN starting_price END ASC NULLS LAST,
                         CASE WHEN %(sort)s = 'price_desc' THEN starting_price END DESC NULLS LAST,
                         CASE WHEN %(sort)s = 'popular' THEN popularity END DESC,
-                        CASE WHEN %(sort)s IN ('newest', 'popular') THEN first_published_at END DESC NULLS LAST,
+                        CASE WHEN %(sort)s IN ('newest', 'popular', 'relevance') THEN first_published_at END DESC NULLS LAST,
                         design_id DESC
                     LIMIT %(limit)s OFFSET %(offset)s
                     """,
@@ -635,10 +649,11 @@ def get_design_facets(
     terms: str | None = Query(default=None, max_length=400),
     collection: str | None = Query(default=None, max_length=140),
     featured: bool = False,
+    tag: str | None = Query(default=None, max_length=40),
 ):
     # Counts for the listing sidebar. Same filters as GET /designs; each facet ignores its own
     # filter and applies all the others, so choosing "M" still shows the counts of the other sizes.
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag)
 
     def without(*keys):
         return {**params, **{k: None for k in keys}}
@@ -820,6 +835,12 @@ def get_design(public_design_code: uuid.UUID):
                     (design["design_id"],),
                 )
                 design.update(cursor.fetchone())
+
+                # Tags (clickable on the design page -> /tag/<tag>)
+                cursor.execute(
+                    "SELECT t.tag_name FROM design_tags dt JOIN tags t ON t.tag_id = dt.tag_id "
+                    "WHERE dt.design_id = %s ORDER BY t.tag_name", (design["design_id"],))
+                design["tags"] = [r["tag_name"] for r in cursor.fetchall()]
 
                 # Step 4: hide the internal id and return design plus products
                 design.pop("design_id")
@@ -6626,3 +6647,7 @@ def delete_review(review_id: int, request: Request):
 # Admin catalog, store settings, customers, reports and the admin bulk import (admin_catalog.py)
 import admin_catalog  # noqa: E402  (needs everything above)
 admin_catalog.register(app)
+
+# Wishlist in the account, address book, /find directory and sitemap data (customer_extras.py)
+import customer_extras  # noqa: E402
+customer_extras.register(app)
