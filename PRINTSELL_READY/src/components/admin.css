@@ -247,3 +247,14 @@
 .adm-form input[type=number],.adm-form input[type=url],.adm-form input[type=file]{min-height:42px;border:1px solid #e0e3eb;border-radius:6px;padding:0 12px;background:#fff}
 .adm-form input[type=file]{padding:8px}
 @media(max-width:570px){.adm-fieldsgrid{grid-template-columns:1fr}}
+
+/* Sidebar: compact items in groups so the whole menu fits; the menu scrolls on short screens */
+.adm-side-links{flex:none;overflow:visible;gap:1px;padding:4px 9px 8px}
+.adm-side-links a{min-height:34px;font-size:12.5px}
+.adm-side-links a span{overflow:hidden;text-overflow:ellipsis}
+.adm-side-group{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#7d86a3;font-weight:700;padding:12px 13px 4px}
+.adm-brand{padding:20px 19px 14px}
+.adm-collapse{margin:auto 13px 12px;padding-top:12px;border-top:1px solid #1f2638;flex-shrink:0}
+.adm-side.collapsed .adm-side-group{display:none}
+.adm-reportgrid .adm-panel h2{margin-bottom:6px}
+@media(max-width:850px){.adm-side-group{display:none}.adm-collapse span,.adm-collapse{font-size:0}}
