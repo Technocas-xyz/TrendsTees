@@ -17,7 +17,7 @@ export function RecentlyViewed(){
       const tee=i%2===1?'white':'black';
       return <li key={d.code}><Link href={'/designs/'+encodeURIComponent(d.code)} className="pl-recent-item">
         <span className="pl-recent-pic"><span className={'ps-tee '+tee}>
-          <img className="ps-tee-img" src={'/mockups/tee-'+tee+'.png'} alt="" loading="lazy"/>
+          <img className="ps-tee-img" src={'/mockups/tee-'+tee+'.webp'} alt="" loading="lazy"/>
           {d.image&&<img className="ps-tee-design" src={d.image} alt="" loading="lazy"/>}
         </span></span>
         <span className="pl-recent-text"><b title={d.title}>{d.title}</b>{d.price>0&&<span className="pl-price">From ${d.price.toFixed(2)}</span>}</span>

@@ -3,10 +3,14 @@ PrintSteez - customer extras: wishlist saved to the account, address book, the A
 and the data for sitemap.xml. main.py calls register(app) at the very end.
 """
 
+import os
+import threading
 import uuid
 
 import psycopg
 from fastapi import HTTPException, Request
+from fastapi.responses import FileResponse
+from PIL import Image
 from pydantic import BaseModel, Field
 
 import main as m
@@ -54,6 +58,7 @@ def clean_codes(codes):
 
 def register(app):
     get_connection, db_error_503 = m.get_connection, m.db_error_503
+    register_thumbs(app)
 
     # ===================== wishlist (favorites table) =====================
 
@@ -244,3 +249,39 @@ def register(app):
                 return {"designs": designs, "categories": categories, "collections": [r["slug"] for r in cur.fetchall()]}
         except psycopg.Error as e:
             raise db_error_503(e)
+
+
+# ===================== image thumbnails =====================
+# Cards and the design page show a small WEBP copy instead of the full print file (which can be 3600 px / 10+ MB).
+# /media-thumb/800/designs/own/<file>.png -> media/thumbs/800/designs/own/<file>.png.webp, made once and then reused.
+THUMB_WIDTHS = (400, 800, 1200)
+THUMB_FOLDERS = ("designs/", "categories/", "collections/")
+_thumb_lock = threading.Lock()
+
+
+def register_thumbs(app):
+    @app.get("/media-thumb/{width}/{key:path}")
+    def media_thumb(width: int, key: str):
+        if width not in THUMB_WIDTHS or not key.startswith(THUMB_FOLDERS) or ".." in key or "\\" in key:
+            raise HTTPException(status_code=404, detail="Not found")
+        media = os.path.realpath(m.MEDIA_DIR)
+        src = os.path.realpath(os.path.join(media, key))
+        if not src.startswith(media + os.sep) or not os.path.isfile(src):
+            raise HTTPException(status_code=404, detail="Not found")
+        out = os.path.join(media, "thumbs", str(width), key + ".webp")
+        if not os.path.isfile(out):
+            with _thumb_lock:
+                if not os.path.isfile(out):
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    try:
+                        with Image.open(src) as im:
+                            im.thumbnail((width, width * 2))
+                            if im.mode not in ("RGB", "RGBA"):
+                                im = im.convert("RGBA")
+                            tmp = out + ".tmp"
+                            im.save(tmp, "WEBP", quality=82, method=4)
+                            os.replace(tmp, out)
+                    except Exception:
+                        raise HTTPException(status_code=404, detail="Not an image")
+        # file names are random and never reused, so browsers may keep the copy for a year
+        return FileResponse(out, media_type="image/webp", headers={"Cache-Control": "public, max-age=31536000, immutable"})

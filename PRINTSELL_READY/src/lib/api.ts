@@ -24,6 +24,13 @@ export function imageUrl(path?:string|null):string|null {
   return path ? API_URL + path : null;
 }
 
+// Small WEBP copy of an uploaded image (cards, design page): "/media/designs/own/x.png" -> /media-thumb/800/designs/own/x.png.
+// The API makes it once and caches it. Print files and admin keep using the full image (imageUrl).
+export function thumbUrl(path?:string|null, width:400|800|1200 = 800):string|null {
+  if (!path) return null;
+  return path.startsWith('/media/') ? API_URL + '/media-thumb/' + width + '/' + path.slice(7) : API_URL + path;
+}
+
 // Error from the API; `status` is the HTTP status (0 when the API is unreachable)
 export class ApiError extends Error {
   status:number;
@@ -518,8 +525,8 @@ export function toDesign(a:ApiDesign):Design {
     reviews: Number(a.rating_count || 0),
     category: a.category_name || '',
     colors: 0,
-    image: imageUrl(a.preview_url),
-    darkImage: imageUrl(a.dark_preview_url),
+    image: thumbUrl(a.preview_url),
+    darkImage: thumbUrl(a.dark_preview_url),
     scale: a.scale_percent === null || a.scale_percent === undefined ? null : Number(a.scale_percent),
     offset: a.offset_y === null || a.offset_y === undefined ? null : Number(a.offset_y),
     description: a.description || null,

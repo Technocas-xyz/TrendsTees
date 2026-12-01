@@ -878,6 +878,8 @@ def find_published_design_id(cursor, public_design_code):
 
 @app.post("/designs/{public_design_code}/reviews", status_code=201)
 def submit_review(public_design_code: uuid.UUID, body: ReviewBody, request: Request):
+    if rate_limited(("review", client_ip(request) or "unknown"), limit=10, seconds=3600):
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
     # Anyone can write a review. It stays 'pending' until an admin approves it.
     try:
         user = get_current_user(request)
@@ -2377,9 +2379,13 @@ def build_order_response(cursor, order):
 
 @app.get("/orders/track")
 def track_order(
+    request: Request,
     code: str = Query(min_length=1, max_length=40),
     email: str = Query(min_length=1, max_length=320),
 ):
+    # 30 lookups per 10 minutes per IP: stops guessing order codes
+    if rate_limited(("track", client_ip(request) or "unknown"), limit=30, seconds=600):
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
     try:
         with get_connection() as conn:
             with conn.cursor() as cursor:
@@ -2564,6 +2570,8 @@ def get_current_user(request):
 
 @app.post("/auth/signup")
 def signup(body: SignupBody, request: Request, response: Response, background_tasks: BackgroundTasks):
+    if rate_limited(("signup", client_ip(request) or "unknown"), limit=10, seconds=3600):
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
     # Hash first (CPU work), before opening the database transaction
     password_hash = hash_password(body.password)
 
@@ -4330,6 +4338,7 @@ MAX_RETURN_PHOTO_BYTES = 5 * 1024 * 1024
 
 @app.post("/orders/returns", status_code=201)
 def create_return_request(
+    request: Request,
     order_code: str = Form(max_length=40),
     email: str = Form(max_length=320),
     reason: Literal["misprint", "defect", "wrong_size", "other"] = Form(),
@@ -4337,6 +4346,8 @@ def create_return_request(
     details: str = Form(default="", max_length=1000),
     photo: UploadFile | None = File(default=None),
 ):
+    if rate_limited(("return", client_ip(request) or "unknown"), limit=10, seconds=3600):
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
     # The customer proves the order with its number + email (same as tracking)
     try:
         wanted = {int(x["order_item_id"]): int(x["quantity"]) for x in json.loads(items)}

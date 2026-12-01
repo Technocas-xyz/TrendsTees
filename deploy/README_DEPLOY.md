@@ -42,6 +42,30 @@ Applied files are remembered in the `schema_migrations` table, so nothing runs t
 | Run DB setup by hand | `cd /opt/trendstees/backend && sudo -u trendstees venv/bin/python db_setup.py` |
 | Database backup | `sudo -u postgres pg_dump trendstees_db > backup_$(date +%F).sql` |
 
+## Before launch (checklist)
+Do these on the live server, in this order, and tick them off:
+
+1. **Remove the TeePublic demo designs** (copyrighted, testing only):
+   - in `backend/.env` set `SEED_DEMO_DESIGNS=false`
+   - `sudo -u postgres psql trendstees_db -f /opt/trendstees/backend/db/remove_teepublic_demo.sql`
+   - `sudo rm -rf /opt/trendstees/backend/media/designs/teepublic`
+   - remove the testing password (basic auth) from Nginx if you added one
+2. **Disable test / demo accounts** in Admin > Users & Roles (e.g. `admin-demo@trendstees.example`) and
+   delete test orders, reviews and customers made while testing.
+3. **Real designs imported** (Admin > Designs > Bulk import, transparent PNGs) and some set as Editor's Picks.
+4. **Banners**: no copyrighted characters (check the Anime banner).
+5. **Payments**: in `backend/.env` set `PAYMENT_MODE=stripe`, the LIVE `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
+   (webhook URL: `https://DOMAIN/api/payments/stripe/webhook`). Place one real order with a real card and refund it.
+6. **Emails**: fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` and send yourself a test order.
+7. **Tax**: decide `TAX_MODE` / `TAX_RATES_JSON` (or keep `none`).
+8. **Domain + SSL**: the site opens on `https://DOMAIN` and `COOKIE_SECURE=true` in `backend/.env`.
+9. **Admin > Settings**: free-shipping amount, shipping prices/days, support email, social links.
+10. **Legal pages** (Privacy, Terms, Cookies, Returns, DMCA) read and approved by the business owner.
+11. **Google**: add the site in Google Search Console and submit `https://DOMAIN/sitemap.xml`.
+12. **Backups**: daily database backup (`pg_dump`, see Useful commands) copied off the server.
+
+After every `.env` change: `sudo systemctl restart trendstees-api`.
+
 ## Google Analytics / Meta Pixel (optional)
 They load only after a visitor clicks **Accept** in the cookie banner. To turn them on:
 ```

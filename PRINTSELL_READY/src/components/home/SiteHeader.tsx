@@ -39,7 +39,7 @@ function AccountMenu({initial}:{initial?:StoreUser}){
   },[]);
   async function signOut(){setOpen(false);await logoutCustomer().catch(()=>{});setUser(null);router.push('/');router.refresh()}
   if(user===undefined)return <span className="ps-action ps-action-placeholder" aria-hidden="true"/>;
-  if(!user)return <Link className="ps-action" href={pathname&&pathname!=='/'?'/login?next='+encodeURIComponent(pathname):'/login'}>
+  if(!user)return <Link className="ps-action" aria-label="Account: sign in or join" href={pathname&&pathname!=='/'?'/login?next='+encodeURIComponent(pathname):'/login'}>
     <UserRound/><span className="ps-action-text"><b>Account</b><small>Sign In / Join</small></span>
   </Link>;
   return <div className="ps-acct-wrap" ref={box}>
@@ -109,7 +109,7 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
         </form>
         <div className="ps-actions">
           <AccountMenu initial={user}/>
-          <Link className="ps-action" href="/wishlist"><Heart/><span className="ps-action-text"><b>Wishlist</b></span></Link>
+          <Link className="ps-action" aria-label="Wishlist" href="/wishlist"><Heart/><span className="ps-action-text"><b>Wishlist</b></span></Link>
           <Link className="ps-action ps-cart" href="/cart" aria-label={'Cart, '+count+(count===1?' item':' items')}>
             <span className="ps-cart-icon"><ShoppingCart/><span className="ps-cart-count" aria-hidden="true">{count}</span></span>
             <b className="ps-cart-label">Cart</b>
