@@ -5,6 +5,7 @@ import {ArrowRight,CheckCircle2} from 'lucide-react';
 import {getShippingMethods,sendContact} from '@/lib/api';
 import {RETURN_DAYS,SHIPS_TO,STORE_NAME} from '@/lib/config';
 import {FreeLabel} from '@/components/home/FreeLabel';
+import {useStore} from '@/lib/store';
 import type {InfoPageSlug} from '@/lib/routes';
 import {useApi} from '@/components/home/useApi';
 
@@ -163,8 +164,13 @@ const PAGES:Record<InfoPageSlug,Page>={
   </>},
 };
 
+// About text and FAQ written in admin > Content replace the built-in ones (plain text: a blank line = new paragraph)
+const paragraphs=(t:string)=>t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
 export function InfoPage({slug}:{slug:InfoPageSlug}){
-  const p=PAGES[slug];
+  const {aboutText,faq}=useStore();
+  let p=PAGES[slug];
+  if(slug==='about'&&aboutText)p={...p,body:<>{paragraphs(aboutText).map((x,i)=><p key={i}>{x}</p>)}</>};
+  if(slug==='faq'&&faq.length)p={...p,body:<dl className="pg-faq">{faq.map((f,i)=><div key={i}><dt>{f.q}</dt><dd>{paragraphs(f.a).map((x,j)=><p key={j}>{x}</p>)}</dd></div>)}</dl>};
   return <main className="pg-page">
     <div className="pg-wrap pg-narrow">
       <nav className="pg-crumb" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">›</span><span>{p.title}</span></nav>

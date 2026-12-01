@@ -254,8 +254,8 @@ def register(app):
 # ===================== image thumbnails =====================
 # Cards and the design page show a small WEBP copy instead of the full print file (which can be 3600 px / 10+ MB).
 # /media-thumb/800/designs/own/<file>.png -> media/thumbs/800/designs/own/<file>.png.webp, made once and then reused.
-THUMB_WIDTHS = (400, 800, 1200)
-THUMB_FOLDERS = ("designs/", "categories/", "collections/")
+THUMB_WIDTHS = (400, 800, 1200, 2400)
+THUMB_FOLDERS = ("designs/", "categories/", "collections/", "content/")
 _thumb_lock = threading.Lock()
 
 

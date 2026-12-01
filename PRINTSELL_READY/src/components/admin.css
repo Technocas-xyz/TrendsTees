@@ -258,3 +258,11 @@
 .adm-side.collapsed .adm-side-group{display:none}
 .adm-reportgrid .adm-panel h2{margin-bottom:6px}
 @media(max-width:850px){.adm-side-group{display:none}.adm-collapse span,.adm-collapse{font-size:0}}
+
+/* admin > Content */
+.adm-hero-preview{display:block;width:100%;max-width:760px;border-radius:8px;margin-top:6px}
+.adm-textarea{width:100%;border:1px solid #e0e3eb;border-radius:8px;padding:10px 12px;font:inherit;resize:vertical}
+.adm-faqrow{display:grid;grid-template-columns:1fr 1.6fr auto;gap:8px;align-items:start;margin-bottom:8px}
+.adm-faqrow input,.adm-faqrow textarea{border:1px solid #e0e3eb;border-radius:6px;padding:9px 10px;font:inherit;width:100%}
+@media(max-width:700px){.adm-faqrow{grid-template-columns:1fr}}
+.adm-rowactions label.adm-light,.adm-imagerow label.adm-light{display:inline-flex;align-items:center;gap:6px}
