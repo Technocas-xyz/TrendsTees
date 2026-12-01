@@ -93,6 +93,11 @@ SETTING_RULES = {
     "support_phone": ("string", 0, 40),
     "social_links": ("social", None, None),
     "low_stock_threshold": ("int", 0, 100000),
+    # admin > Content
+    "size_chart": ("size_chart", None, None),
+    "hero_banner": ("hero", None, None),
+    "about_text": ("string", 0, 5000),
+    "faq_items": ("faq", None, None),
 }
 SOCIAL_KEYS = ["instagram", "tiktok", "youtube", "x", "facebook"]
 
@@ -131,6 +136,53 @@ def clean_setting(key, value):
         if kind == "email" and value and not re.match(m.EMAIL_PATTERN, value):
             raise HTTPException(status_code=422, detail=f"{key}: not a valid email")
         return value
+    if kind == "size_chart":
+        # {"tshirt": [{"size": "S", "chest": 18, "length": 28}, ...], "hoodie": [...]}
+        if not isinstance(value, dict) or len(value) > 12:
+            raise bad
+        out = {}
+        for ptype, rows in value.items():
+            if not re.match(r"^[a-z0-9_]{2,30}$", str(ptype)) or not isinstance(rows, list) or len(rows) > 10:
+                raise bad
+            clean_rows = []
+            for r in rows:
+                size = str((r or {}).get("size", "")).strip().upper()
+                try:
+                    chest, length = float(r.get("chest")), float(r.get("length"))
+                except (TypeError, ValueError, AttributeError):
+                    raise HTTPException(status_code=422, detail=f"Size chart {ptype}: chest and length must be numbers")
+                if size not in SIZE_ORDER or not (0 < chest < 100 and 0 < length < 100):
+                    raise HTTPException(status_code=422, detail=f"Size chart {ptype}: check size '{size}' and its numbers")
+                clean_rows.append({"size": size, "chest": chest, "length": length})
+            out[ptype] = clean_rows
+        return out
+    if kind == "hero":
+        # {"image_url": "/media/content/x.webp", "alt": "...", "link": "/designs"} ({} = built-in banner)
+        if not isinstance(value, dict):
+            raise bad
+        image = str(value.get("image_url") or "").strip()
+        if not image:
+            return {}
+        if not re.match(r"^/media/content/[0-9a-f]{32}\.(png|jpg|webp)$", image):
+            raise HTTPException(status_code=422, detail="Upload the banner image first")
+        link = str(value.get("link") or "/designs").strip()
+        if not link.startswith("/") or link.startswith("//") or len(link) > 200:
+            raise HTTPException(status_code=422, detail="Banner link must be a page of this site, e.g. /designs")
+        alt = str(value.get("alt") or "").strip()[:200]
+        return {"image_url": image, "alt": alt, "link": link}
+    if kind == "faq":
+        if not isinstance(value, list) or len(value) > 40:
+            raise HTTPException(status_code=422, detail="FAQ: at most 40 questions")
+        out = []
+        for item in value:
+            q = str((item or {}).get("q", "")).strip()
+            a = str((item or {}).get("a", "")).strip()
+            if not q and not a:
+                continue
+            if not q or not a or len(q) > 200 or len(a) > 2000:
+                raise HTTPException(status_code=422, detail="FAQ: every question needs an answer (question 200, answer 2000 characters max)")
+            out.append({"q": q, "a": a})
+        return out
     if kind == "social":
         if not isinstance(value, dict):
             raise bad
@@ -305,6 +357,24 @@ def register(app):
             return {"saved": list(clean)}
         except psycopg.Error as e:
             raise db_error_503(e)
+
+    @app.post("/admin/content/hero-image")
+    def upload_hero_image(request: Request, image: UploadFile = File(...)):
+        # Saves the image only; it goes live when the Content form is saved (hero_banner setting)
+        admin = require_permission(request, "settings.manage")
+        path, done = None, False
+        try:
+            with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
+                file_id, path = save_banner(cur, admin, image, "content")
+                cur.execute("SELECT storage_key FROM files WHERE file_id = %s", (file_id,))
+                url = "/media/" + cur.fetchone()["storage_key"]
+            done = True
+            return {"image_url": url}
+        except psycopg.Error as e:
+            raise db_error_503(e)
+        finally:
+            if path and not done and os.path.exists(path):
+                os.remove(path)
 
     # ===================== interests and niches =====================
 

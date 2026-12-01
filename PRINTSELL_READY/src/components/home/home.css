@@ -320,3 +320,9 @@ footer.ps-footer{display:block;background:var(--ps-navy);color:#E5E7EB;padding:0
 .ps-policies button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
 /* bigger tap targets for footer links on phones (Lighthouse "touch targets") */
 @media(max-width:700px){.ps-footer-col a{display:inline-block;padding:5px 0;min-height:24px}.ps-policies a,.ps-policies button{display:inline-block;padding:5px 0}}
+
+/* hero uploaded in admin > Content */
+.ps-hero-custom{display:block}.ps-hero-custom img{display:block;width:100%;height:auto}
+.ps-hero-custom-buttons{display:none}
+@media(max-width:700px){.ps-hero-custom-buttons{display:flex;gap:10px;justify-content:center;padding:14px 16px 4px}}
+.ps-btn-ghost-dark{border:2px solid #6d28d9;color:#6d28d9;background:#fff}

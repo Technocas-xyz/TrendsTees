@@ -26,7 +26,7 @@ export function imageUrl(path?:string|null):string|null {
 
 // Small WEBP copy of an uploaded image (cards, design page): "/media/designs/own/x.png" -> /media-thumb/800/designs/own/x.png.
 // The API makes it once and caches it. Print files and admin keep using the full image (imageUrl).
-export function thumbUrl(path?:string|null, width:400|800|1200 = 800):string|null {
+export function thumbUrl(path?:string|null, width:400|800|1200|2400 = 800):string|null {
   if (!path) return null;
   return path.startsWith('/media/') ? API_URL + '/media-thumb/' + width + '/' + path.slice(7) : API_URL + path;
 }
@@ -636,6 +636,11 @@ export type ApiSettings = {
   standard_shipping_days?:{min:number;max:number}; express_shipping_days?:{min:number;max:number}; delivery_business_days?:{min:number;max:number};
   announcement_text?:string; support_email?:string; support_phone?:string; social_links?:Record<string,string>;
   shipping_methods?:ApiShippingMethod[];
+  // admin > Content
+  size_chart?:Record<string,{size:string;chest:number;length:number}[]>;
+  hero_banner?:{image_url?:string;alt?:string;link?:string};
+  about_text?:string;
+  faq_items?:{q:string;a:string}[];
 };
 export type ApiCollection = {slug:string; name:string; description:string|null; alt:string; banner_url:string|null; show_on_home:boolean};
 export function getSettings() { return get<ApiSettings>('/settings'); }
@@ -732,3 +737,9 @@ export type ApiDirectory = {
   tags:{tag:string; designs:number}[];
 };
 export const getDirectory = () => get<ApiDirectory>('/directory');
+
+// ---------------------------------------------------------------- Admin > Content
+export function uploadHeroImage(file:File) {
+  const f = new FormData(); f.append('image', file);
+  return request<{image_url:string}>('POST', '/admin/content/hero-image', f, true);
+}

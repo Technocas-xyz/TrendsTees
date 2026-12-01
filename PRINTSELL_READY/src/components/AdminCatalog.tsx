@@ -11,7 +11,7 @@ import {
   getFeaturedDesigns,setFeatured,
   getAdminProducts,updateProduct,setProductPricing,addProductColor,updateVariant,setVariantStock,clearVariantStock,
   getCustomers,getCustomer,setCustomerStatus,reportCsvUrl,
-  getStoreSettings,saveStoreSettings,importDesigns,
+  getStoreSettings,saveStoreSettings,importDesigns,uploadHeroImage,thumbUrl,
   type ApiMe,type ApiCatalogCategory,type ApiCategoryBody,type ApiAdminCollection,type ApiCollectionBody,type ApiPickedDesign,
   type ApiAdminProduct,type ApiAdminVariant,type ApiCustomer,type ApiCustomerDetail,type ApiImportRow,
 } from '@/lib/api';
@@ -475,4 +475,76 @@ export function ImportPanel(){
     <div className="adm-guide"><b>Rules</b><p>Every row is checked first. If one row has an error, nothing is saved.</p><p>Images already imported are skipped, so running it again is safe.</p><p>products empty = all active products. status = draft or published.</p></div>
     <p className="adm-muted">For very large batches (hundreds of images) the command line script backend/import_designs.py is faster.</p>
   </aside></div>;
+}
+
+// ================================================================ Content: home banner, About, FAQ, size guide
+
+type ChartRow={size:string;chest:number;length:number};
+const CHART_TYPES:[string,string][]=[['tshirt','T-Shirt'],['hoodie','Hoodie'],['longsleeve','Long Sleeve'],['sweatshirt','Sweatshirt']];
+
+export function ContentPanel({me}:{me:ApiMe}){
+  const rows=useLoad(getStoreSettings,'content-settings');
+  if(!rows.data)return <LoadState error={rows.error} retry={rows.retry}/>;
+  const v=Object.fromEntries(rows.data.map(r=>[r.key,r.value]));
+  return <ContentForm key={JSON.stringify(v)} initial={v} manage={can(me,'settings.manage')}/>;
+}
+
+function ContentForm({initial,manage}:{initial:Record<string,unknown>;manage:boolean}){
+  const hero0=(initial.hero_banner||{}) as {image_url?:string;alt?:string;link?:string};
+  const [hero,setHero]=useState({image_url:hero0.image_url||'',alt:hero0.alt||'',link:hero0.link||'/designs'});
+  const [about,setAbout]=useState(String(initial.about_text||''));
+  const [faq,setFaq]=useState<{q:string;a:string}[]>((initial.faq_items as {q:string;a:string}[])||[]);
+  const [chart,setChart]=useState<Record<string,ChartRow[]>>((initial.size_chart as Record<string,ChartRow[]>)||{});
+  const [type,setType]=useState('tshirt');
+  const a=useAction(),[saved,setSaved]=useState(false);
+  const rowsFor=(t:string)=>SIZE_LIST.map(s=>chart[t]?.find(r=>r.size===s)||{size:s,chest:0,length:0});
+  function setCell(size:string,k:'chest'|'length',val:string){
+    setChart(c=>({...c,[type]:rowsFor(type).map(r=>r.size===size?{...r,[k]:Number(val)}:r)}));
+  }
+  async function upload(file:File|undefined){if(!file)return;const r=await a.run(()=>uploadHeroImage(file));if(r)setHero(h=>({...h,image_url:r.image_url}))}
+  async function save(e:React.FormEvent){
+    e.preventDefault();setSaved(false);
+    // only sizes with both numbers filled are kept
+    const cleanChart=Object.fromEntries(Object.entries(chart).map(([t,rs])=>[t,rs.filter(r=>r.chest>0&&r.length>0)]).filter(([,rs])=>(rs as ChartRow[]).length>0));
+    const r=await a.run(()=>saveStoreSettings({hero_banner:hero.image_url?hero:{},about_text:about,faq_items:faq.filter(f=>f.q.trim()||f.a.trim()),size_chart:cleanChart}));
+    if(r)setSaved(true);
+  }
+  return <form className="adm-form adm-stack" onSubmit={save}>
+    <section className="adm-panel"><h2>Home page banner</h2>
+      <p className="adm-muted">Upload a wide banner (about 2170×725, text can be drawn in it). The whole banner links to the page below. Remove it to go back to the built-in banner.</p>
+      {hero.image_url?<img src={thumbUrl(hero.image_url,1200)!} alt="" className="adm-hero-preview"/>:<div className="adm-empty">Using the built-in banner.</div>}
+      {manage&&<div className="adm-rowactions" style={{margin:'10px 0'}}><label className="adm-light" style={{cursor:'pointer'}}><Upload size={14}/> Upload banner<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>upload(e.target.files?.[0])}/></label>
+        {hero.image_url&&<button type="button" className="adm-light" onClick={()=>setHero({image_url:'',alt:'',link:'/designs'})}><Trash2 size={14}/> Use built-in banner</button>}</div>}
+      {hero.image_url&&<div className="adm-formgrid">
+        <label>Description for screen readers / Google<input type="text" maxLength={200} value={hero.alt} disabled={!manage} onChange={e=>setHero({...hero,alt:e.target.value})} placeholder="Holiday sale: 15% off all graphic tees"/></label>
+        <label>Link (a page of this site)<input type="text" maxLength={200} value={hero.link} disabled={!manage} onChange={e=>setHero({...hero,link:e.target.value})} placeholder="/designs"/></label>
+      </div>}
+    </section>
+    <section className="adm-panel"><h2>About page</h2>
+      <p className="adm-muted">Plain text. A blank line starts a new paragraph. Empty = the built-in About text.</p>
+      <textarea className="adm-textarea" rows={8} maxLength={5000} value={about} disabled={!manage} onChange={e=>setAbout(e.target.value)}/>
+    </section>
+    <section className="adm-panel"><h2>FAQ</h2>
+      <p className="adm-muted">Empty = the built-in FAQ. Answers are plain text.</p>
+      {faq.map((f,i)=><div key={i} className="adm-faqrow">
+        <input type="text" maxLength={200} placeholder="Question" value={f.q} disabled={!manage} onChange={e=>setFaq(x=>x.map((y,j)=>j===i?{...y,q:e.target.value}:y))}/>
+        <textarea rows={2} maxLength={2000} placeholder="Answer" value={f.a} disabled={!manage} onChange={e=>setFaq(x=>x.map((y,j)=>j===i?{...y,a:e.target.value}:y))}/>
+        {manage&&<button type="button" className="adm-light" onClick={()=>setFaq(x=>x.filter((_,j)=>j!==i))} aria-label="Remove question"><Trash2 size={14}/></button>}
+      </div>)}
+      {manage&&faq.length<40&&<button type="button" className="adm-light" onClick={()=>setFaq(x=>[...x,{q:'',a:''}])}><Plus size={14}/> Add question</button>}
+    </section>
+    <section className="adm-panel"><h2>Size guide</h2>
+      <p className="adm-muted">Chest width and body length in inches, measured flat. Shown on the design page for the chosen product. Leave a size empty to hide it.</p>
+      <div className="adm-tabs" style={{marginBottom:12}}>{CHART_TYPES.map(([k,l])=><button type="button" key={k} className={type===k?'active':''} onClick={()=>setType(k)}>{l}</button>)}</div>
+      <div className="adm-scroll"><table className="adm-table"><thead><tr><th>Size</th><th>Chest width (in)</th><th>Length (in)</th></tr></thead><tbody>
+        {rowsFor(type).map(r=><tr key={r.size}><td><b>{r.size}</b></td>
+          <td><span className="adm-inline"><input type="number" min="0" max="99" step="0.5" value={r.chest||''} disabled={!manage} onChange={e=>setCell(r.size,'chest',e.target.value)}/></span></td>
+          <td><span className="adm-inline"><input type="number" min="0" max="99" step="0.5" value={r.length||''} disabled={!manage} onChange={e=>setCell(r.size,'length',e.target.value)}/></span></td></tr>)}
+      </tbody></table></div>
+      <p className="adm-muted">The numbers filled in at setup are typical unisex sizes. Check them against your blank shirts.</p>
+    </section>
+    {a.error&&<div className="adm-error">{a.error}</div>}
+    {saved&&<div className="adm-notice">Content saved. The store shows it from the next page load.</div>}
+    {manage&&<div><button className="adm-purple" type="submit" disabled={a.busy}><Save size={16}/> {a.busy?'Saving…':'Save content'}</button></div>}
+  </form>;
 }

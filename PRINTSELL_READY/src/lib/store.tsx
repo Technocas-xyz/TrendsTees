@@ -13,6 +13,11 @@ export type Store = {
   social:Record<string,string>;
   collections:Collection[]; collectionsLoaded:boolean;
   findCollection:(slug:string)=>Collection|null;
+  // admin > Content (empty = the built-in version)
+  sizeChart:Record<string,{size:string;chest:number;length:number}[]>;
+  hero:{image_url:string;alt:string;link:string}|null;
+  aboutText:string;
+  faq:{q:string;a:string}[];
 };
 
 const money=(n:number)=>'$'+(Number.isInteger(n)?String(n):n.toFixed(2));
@@ -28,6 +33,10 @@ function build(settings:ApiSettings|null, collections:Collection[]|null):Store{
     social:{...SOCIAL_LINKS,...(settings?.social_links||{})},
     collections:list, collectionsLoaded:collections!==null,
     findCollection:slug=>list.find(c=>c.slug===slug.toLowerCase())||null,
+    sizeChart:settings?.size_chart||{},
+    hero:settings?.hero_banner?.image_url?{image_url:settings.hero_banner.image_url,alt:settings.hero_banner.alt||'',link:settings.hero_banner.link||'/designs'}:null,
+    aboutText:settings?.about_text||'',
+    faq:settings?.faq_items||[],
   };
 }
 

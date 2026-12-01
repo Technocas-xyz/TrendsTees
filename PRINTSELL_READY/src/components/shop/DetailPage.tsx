@@ -7,6 +7,7 @@ import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
 import {ShareButtons} from './ShareButtons';
 import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize} from '@/lib/config';
+import {useStore as useSiteStore} from '@/lib/store';
 import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter} from '@/components/home/HomeSections';
 import {useApi} from '@/components/home/useApi';
@@ -29,6 +30,7 @@ export function DetailPage({code,initialProductId,onWish,wishlist,add}:{code:str
 }
 
 function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;initialProductId?:string;onWish:(id:string)=>void;wishlist:string[];add:AddToCart}){
+  const sizeChart=useSiteStore().sizeChart; // admin > Content > Size guide
   const d=useMemo(()=>toDesign(api),[api]);
   const products=api.products||[];
   const [productId,setProductId]=useState(()=>String((products.find(p=>String(p.product_id)===initialProductId)||products[0])?.product_id||''));
@@ -68,11 +70,11 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
             </ul>
           </div>}
           {tab==='size'&&<div className="sh-prose">
-            <h2>Size guide</h2>
+            <h2>Size guide{product?': '+product.product_name:''}</h2>
             <p>Unisex regular fit. If you&apos;re between sizes, or like a roomier look, choose the larger size.</p>
-            {SIZE_CHART.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">Chest width (in)</th><th scope="col">Length (in)</th></tr></thead>
-              <tbody>{SIZE_CHART.filter(r=>!isHiddenSize(r.size)).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
-              <p><b>Sizes:</b> {SIZES.join(', ')}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>}
+            {(()=>{const sizeRows=(product&&sizeChart[product.product_type])||sizeChart.tshirt||SIZE_CHART;return sizeRows.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">Chest width (in)</th><th scope="col">Length (in)</th></tr></thead>
+              <tbody>{sizeRows.filter(r=>!isHiddenSize(r.size)).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
+              <p><b>Sizes:</b> {SIZES.join(', ')}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
             <h3>How to measure</h3>
             <p>Lay a tee that fits you well flat. <b>Chest:</b> measure straight across, 1 inch below the armpits. <b>Length:</b> measure from the highest point of the shoulder to the bottom hem.</p>
           </div>}
