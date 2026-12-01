@@ -107,7 +107,7 @@ function DesignsList({me}:{me:ApiMe}){
       </select>
       <button className="adm-light" type="submit">Search</button>
       {(search||category||source)&&<button className="adm-light" type="button" onClick={()=>setParams({search:'',category:'',source:''})}>Reset</button>}
-      {manage&&<Link className="adm-purple" href="/admin/designs/new"><Plus size={16}/> Add design</Link>}
+      {manage&&<Link className="adm-light" href="/admin/import">Bulk import (Excel)</Link>}{manage&&<Link className="adm-purple" href="/admin/designs/new"><Plus size={16}/> Add design</Link>}
     </form>
 
     {manage&&selected.length>0&&<div className="adm-bulkbar"><b>{selected.length} selected</b>

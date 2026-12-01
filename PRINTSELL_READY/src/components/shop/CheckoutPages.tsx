@@ -5,7 +5,8 @@ import {useRouter} from 'next/navigation';
 import {ArrowLeft,ArrowRight,Check,CreditCard,Lock,Mail,MapPin,Package,Phone,ShieldCheck,Smartphone,Truck,Wallet} from 'lucide-react';
 import {ApiError,createCheckout,getCartQuote,getCartToken,getCities,getCountries,getMe,getShippingMethods,getStates,imageUrl,placeOrder,type ApiCart,type ApiQuote} from '@/lib/api';
 import type {Shipping} from '@/components/data';
-import {FREE_SHIPPING_LABEL,RETURN_DAYS} from '@/lib/config';
+import {RETURN_DAYS} from '@/lib/config';
+import {FreeLabel} from '@/components/home/FreeLabel';
 import {useApi} from '@/components/home/useApi';
 import {CheckoutSteps,ColorTee,PromoBox,errText,money,quoteWithPromo,usePromo} from './ShopBits';
 
@@ -225,7 +226,7 @@ function Confidence(){
     <h2 id="sh-coconf-title">Shop with Confidence</h2>
     <ul>
       <li><ShieldCheck aria-hidden="true"/><div><b>Designed In-House</b><small>Every design is an original by the PrintSteez team.</small></div></li>
-      <li><Truck aria-hidden="true"/><div><b>Free Shipping over {FREE_SHIPPING_LABEL}</b><small>With Standard Shipping to the US.</small></div></li>
+      <li><Truck aria-hidden="true"/><div><b>Free Shipping over <FreeLabel/></b><small>With Standard Shipping to the US.</small></div></li>
       <li><Package aria-hidden="true"/><div><b>Easy Returns</b><small>{RETURN_DAYS}-day returns for misprints and defects.</small></div></li>
       <li><Mail aria-hidden="true"/><div><b>Friendly Support</b><small>Questions? <Link href="/contact">Contact us</Link>.</small></div></li>
     </ul>

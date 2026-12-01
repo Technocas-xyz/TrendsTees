@@ -4,7 +4,7 @@ import type {Design} from '@/components/data';
 // Use the same host name as the site (localhost) so the backend's login cookie is sent with credentialed requests.
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
-export type ApiInterest = {category_id:number; category_name:string; category_slug:string; description:string|null; cover_url?:string|null; design_count?:number};
+export type ApiInterest = {category_id:number; category_name:string; category_slug:string; description:string|null; cover_url?:string|null; banner_url?:string|null; design_count?:number};
 // cover_url: preview of the niche's newest design (null when it has none)
 export type ApiNiche = {category_name:string; category_slug:string; count?:number; cover_url?:string|null};
 export type ApiProduct = {product_id:number; product_name:string; product_type:string; starting_price:string|number|null; scale_percent?:number|null; offset_y?:number|null};
@@ -77,10 +77,10 @@ export function getNiches(slug:string) {
 
 // minOrders: only designs ordered at least this many times (used for Bestsellers)
 // sizes / colors: designs available in ANY of these size codes / color names (sent comma separated)
-export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; limit?:number; offset?:number};
+export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; collection?:string; featured?:boolean; limit?:number; offset?:number};
 
 // Query string for the filters shared by GET /designs and GET /designs/facets
-function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms}:DesignParams) {
+function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms, collection, featured}:DesignParams) {
   const q = new URLSearchParams();
   if (minOrders) q.set('min_orders', String(minOrders));
   if (categorySlug) q.set('category_slug', categorySlug);
@@ -91,6 +91,8 @@ function designFilterQuery({categorySlug, search, priceMin, priceMax, productTyp
   if (sizes && sizes.length) q.set('sizes', sizes.join(','));
   if (colors && colors.length) q.set('colors', colors.join(','));
   if (terms && terms.length) q.set('terms', terms.join(','));
+  if (collection) q.set('collection', collection);
+  if (featured) q.set('featured', 'true');
   return q;
 }
 
@@ -617,3 +619,84 @@ export const printFilesUrl = (code:string) => API_URL + '/admin/orders/' + encod
 export const packingSlipUrl = (code:string) => API_URL + '/admin/orders/' + encodeURIComponent(code) + '/packing-slip';
 export const bulkSlipsUrl = (codes:string[]) => API_URL + '/admin/fulfillment/packing-slips?codes=' + encodeURIComponent(codes.join(','));
 export const bulkCsvUrl = (codes:string[]) => API_URL + '/admin/fulfillment/export.csv?codes=' + encodeURIComponent(codes.join(','));
+
+
+// ---------------------------------------------------------------- Store settings + collections (admin controlled)
+export type ApiSettings = {
+  free_shipping_threshold?:number; standard_shipping_price?:number; express_shipping_enabled?:boolean; express_shipping_price?:number;
+  standard_shipping_days?:{min:number;max:number}; express_shipping_days?:{min:number;max:number}; delivery_business_days?:{min:number;max:number};
+  announcement_text?:string; support_email?:string; support_phone?:string; social_links?:Record<string,string>;
+  shipping_methods?:ApiShippingMethod[];
+};
+export type ApiCollection = {slug:string; name:string; description:string|null; alt:string; banner_url:string|null; show_on_home:boolean};
+export function getSettings() { return get<ApiSettings>('/settings'); }
+export function getCollections() { return get<ApiCollection[]>('/collections'); }
+
+// ---------------------------------------------------------------- Admin catalog (admin_catalog.py)
+const adm = <T,>(method:string, path:string, body?:unknown) => request<T>(method, path, body, true);
+export type ApiStoreSetting = {key:string; value:unknown; description:string; type:string};
+export const getStoreSettings = () => adm<ApiStoreSetting[]>('GET', '/admin/store-settings');
+export const saveStoreSettings = (values:Record<string,unknown>) => adm<{saved:string[]}>('PUT', '/admin/store-settings', {values});
+
+export type ApiCatalogCategory = {category_id:number; parent_category_id:number|null; category_name:string; category_slug:string; description:string|null;
+  category_status:string; is_trending:boolean; display_order:number; banner_url:string|null; icon_url:string|null; published_designs:number; niches?:ApiCatalogCategory[]};
+export type ApiCategoryBody = {name:string; slug?:string; parent_id?:number|null; description?:string; status:string; is_trending:boolean; display_order:number};
+export const getCatalogCategories = () => adm<ApiCatalogCategory[]>('GET', '/admin/catalog/categories');
+export const createCategory = (b:ApiCategoryBody) => adm<ApiCatalogCategory>('POST', '/admin/catalog/categories', b);
+export const updateCategory = (id:number, b:ApiCategoryBody) => adm<ApiCatalogCategory>('PUT', '/admin/catalog/categories/' + id, b);
+export function uploadCategoryImage(id:number, kind:'banner'|'icon', file:File) {
+  const f = new FormData(); f.append('kind', kind); f.append('image', file);
+  return adm<ApiCatalogCategory>('POST', '/admin/catalog/categories/' + id + '/image', f);
+}
+export const removeCategoryImage = (id:number, kind:'banner'|'icon') => adm<ApiCatalogCategory>('DELETE', '/admin/catalog/categories/' + id + '/image?kind=' + kind);
+
+export type ApiAdminCollection = {collection_id:number; collection_name:string; collection_slug:string; description:string|null; banner_alt:string|null;
+  match_terms:string[]; category_slug:string|null; collection_status:string; show_on_home:boolean; display_order:number; banner_url:string|null;
+  picked_designs:number; published_designs:number|null};
+export type ApiCollectionBody = {name:string; slug?:string; description?:string; banner_alt?:string; match_terms:string[]; category_slug?:string|null;
+  status:string; show_on_home:boolean; display_order:number};
+export type ApiPickedDesign = {public_design_code:string; title:string; design_status:string; preview_url:string|null};
+export const getAdminCollections = () => adm<ApiAdminCollection[]>('GET', '/admin/catalog/collections');
+export const createCollection = (b:ApiCollectionBody) => adm<ApiAdminCollection>('POST', '/admin/catalog/collections', b);
+export const updateCollection = (id:number, b:ApiCollectionBody) => adm<ApiAdminCollection>('PUT', '/admin/catalog/collections/' + id, b);
+export function uploadCollectionBanner(id:number, file:File) {
+  const f = new FormData(); f.append('image', file);
+  return adm<ApiAdminCollection>('POST', '/admin/catalog/collections/' + id + '/banner', f);
+}
+export const getCollectionPicks = (id:number) => adm<ApiPickedDesign[]>('GET', '/admin/catalog/collections/' + id + '/designs');
+export const addCollectionPicks = (id:number, codes:string[]) => adm<{added:number}>('POST', '/admin/catalog/collections/' + id + '/designs', {codes});
+export const removeCollectionPick = (id:number, code:string) => adm<{removed:number}>('DELETE', '/admin/catalog/collections/' + id + '/designs/' + encodeURIComponent(code));
+export const getFeaturedDesigns = () => adm<ApiPickedDesign[]>('GET', '/admin/catalog/featured');
+export const setFeatured = (code:string, featured:boolean) => adm<{is_featured:boolean}>('POST', '/admin/designs/' + encodeURIComponent(code) + '/featured', {featured});
+
+export type ApiAdminVariant = {product_variant_id:number; sku:string; color_name:string|null; color_hex:string|null; size_code:string|null;
+  customer_price:string|number; variant_status:string; quantity_on_hand:number|null; quantity_reserved:number|null; reorder_level:number|null};
+export type ApiAdminProduct = {product_id:number; product_code:string; product_type:string; product_name:string; description:string|null;
+  material_details:string|null; care_instructions:string|null; product_status:string; production_days_min:number; production_days_max:number; variants:ApiAdminVariant[]};
+export const getAdminProducts = () => adm<{products:ApiAdminProduct[]; low_stock_threshold:number}>('GET', '/admin/catalog/products');
+export const updateProduct = (id:number, b:Omit<ApiAdminProduct,'product_id'|'product_code'|'product_type'|'variants'>) => adm<ApiAdminProduct>('PUT', '/admin/catalog/products/' + id, b);
+export const setProductPricing = (id:number, base_price:number, surcharges:Record<string,number>) => adm<ApiAdminProduct>('POST', '/admin/catalog/products/' + id + '/pricing', {base_price, surcharges});
+export const addProductColor = (id:number, b:{color_name:string; color_hex:string; sizes:string[]; price:number}) => adm<ApiAdminProduct>('POST', '/admin/catalog/products/' + id + '/colors', b);
+export const updateVariant = (id:number, b:{customer_price?:number; variant_status?:string}) => adm<{customer_price:number; variant_status:string}>('PUT', '/admin/catalog/variants/' + id, b);
+export const setVariantStock = (id:number, quantity_on_hand:number, reorder_level:number) => adm<unknown>('PUT', '/admin/catalog/variants/' + id + '/stock', {quantity_on_hand, reorder_level});
+export const clearVariantStock = (id:number) => adm<unknown>('DELETE', '/admin/catalog/variants/' + id + '/stock');
+
+export type ApiCustomer = {user_id:number; full_name:string; email:string; account_status:string; created_at:string; last_login_at:string|null;
+  marketing_allowed:boolean; orders_count:number; total_spent:string|number; last_order_at:string|null};
+export type ApiCustomerDetail = ApiCustomer & {
+  orders:{order_public_code:string; placed_at:string; order_status:string; payment_status:string; order_total:string|number}[];
+  addresses:{address_label:string; recipient_name:string; line_1:string; line_2:string|null; city:string; state_region:string; postal_code:string; country_code:string}[];
+  reviews:{rating:number; title:string|null; status:string; created_at:string; design_title:string}[];
+};
+export const getCustomers = (search:string, offset:number, limit = 30) => adm<{items:ApiCustomer[]; total:number}>('GET', '/admin/customers?' + new URLSearchParams({search, offset:String(offset), limit:String(limit)}));
+export const getCustomer = (id:number) => adm<ApiCustomerDetail>('GET', '/admin/customers/' + id);
+export const setCustomerStatus = (id:number, disabled:boolean) => adm<{account_status:string}>('POST', '/admin/customers/' + id + '/status', {disabled});
+export const reportCsvUrl = (kind:'orders'|'customers'|'designs') => API_URL + '/admin/reports/' + kind + '.csv';
+
+export type ApiImportRow = {row:number; result:string; detail:string};
+export function importDesigns(sheet:File, images:File[], opts:{dryRun:boolean; allowOpaque:boolean; createCategories:boolean}) {
+  const f = new FormData();
+  f.append('sheet', sheet); images.forEach(i => f.append('images', i));
+  f.append('dry_run', String(opts.dryRun)); f.append('allow_opaque', String(opts.allowOpaque)); f.append('create_categories', String(opts.createCategories));
+  return adm<{ok:boolean; dry_run?:boolean; imported:number; rows:ApiImportRow[]}>('POST', '/admin/designs/import', f);
+}

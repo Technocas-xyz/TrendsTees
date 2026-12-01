@@ -3,7 +3,8 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Mail,Palette,RotateCcw,Send,ShieldCheck,Truck} from 'lucide-react';
 import {getActiveProducts,getDesigns,subscribeNewsletter,toDesign,type ApiInterest,type DesignParams} from '@/lib/api';
-import {COLLECTIONS,FREE_SHIPPING_LABEL,PRODUCT_TYPES,collectionHref,collectionImage,productTypeHref} from '@/lib/config';
+import {PRODUCT_TYPES,collectionHref,collectionImage,productTypeHref} from '@/lib/config';
+import {useStore} from '@/lib/store';
 import {ProductCard,ProductCardSkeleton} from './ProductCard';
 import {Flame,InterestIcon} from './interestIcons';
 import {useApi} from './useApi';
@@ -70,16 +71,20 @@ export function ProductTypes(){
 // ---- Curated Collections (id="collections") ----
 // The banner images already contain the title, subtitle and "Shop Collection" button, so nothing is drawn on top.
 export function Collections(){
+  // Admin > Collections: active ones with "show on home". A collection without a banner gets a purple text tile.
+  const list=useStore().collections.filter(c=>c.show_on_home!==false);
+  if(!list.length)return null;
   return <section className="ps-section" id="collections" aria-labelledby="ps-collections-title">
     <SectionHead id="ps-collections-title" title="Curated Collections" subtitle="Themed drops and handpicked favorites." href="/designs" linkText="Browse All Collections"/>
-    <div className="ps-collections">{COLLECTIONS.map(c=><Link key={c.slug} href={collectionHref(c)} className="ps-collection" aria-label={'Shop the '+c.name}><img src={collectionImage(c)} alt={c.alt} loading="lazy"/></Link>)}</div>
+    <div className="ps-collections">{list.map(c=>{const img=collectionImage(c);return <Link key={c.slug} href={collectionHref(c)} className={'ps-collection'+(img?'':' ps-collection-text')} aria-label={'Shop the '+c.name}>{img?<img src={img} alt={c.alt} loading="lazy"/>:<span><b>{c.name}</b><small>{c.description}</small><em>Shop Collection →</em></span>}</Link>})}</div>
   </section>;
 }
 
 // ---- Why Shop PrintSteez ----
 export function WhyShop(){
+  const {freeLabel}=useStore();
   const items=[
-    {icon:<Truck/>,title:'Free Shipping',text:'On orders '+FREE_SHIPPING_LABEL+'+'},
+    {icon:<Truck/>,title:'Free Shipping',text:'On orders '+freeLabel+'+'},
     {icon:<ShieldCheck/>,title:'Premium Quality',text:'Soft, durable, and made to last'},
     {icon:<Palette/>,title:'Designed In-House',text:'Original designs by the PrintSteez team'},
     {icon:<RotateCcw/>,title:'Easy Returns',text:'Hassle-free returns'},

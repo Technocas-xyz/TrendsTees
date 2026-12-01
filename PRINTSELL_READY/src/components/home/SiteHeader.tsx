@@ -4,7 +4,8 @@ import Link from 'next/link';
 import {useRouter,usePathname} from 'next/navigation';
 import {ChevronDown,Heart,Menu,Palette,Search,Shirt,ShoppingCart,Tag,Truck,UserRound,X} from 'lucide-react';
 import {getInterests,getMe,logoutCustomer,type ApiInterest} from '@/lib/api';
-import {COLLECTIONS,FREE_SHIPPING_LABEL,PROMO_CODE,PROMO_TEXT,SHOW_PROMO_BANNER,collectionHref,productTypeHref} from '@/lib/config';
+import {useStore} from '@/lib/store';
+import {PROMO_CODE,PROMO_TEXT,SHOW_PROMO_BANNER,collectionHref,productTypeHref} from '@/lib/config';
 import {useProductTypes} from './useProductTypes';
 import {Logo} from './Logo';
 
@@ -56,8 +57,11 @@ function AccountMenu({initial}:{initial?:StoreUser}){
 }
 
 function TopBar(){
+  // Admin > Settings: an announcement replaces the default trust messages
+  const {freeLabel,announcement}=useStore();
+  if(announcement)return <div className="ps-topbar"><div className="ps-topbar-inner"><span className="ps-topbar-item"><span className="ps-topbar-icon" aria-hidden="true"><Tag/></span>{announcement}</span></div></div>;
   const items:[React.ReactNode,React.ReactNode][]=[
-    [<Truck key="t"/>,<>Free Shipping on Orders {FREE_SHIPPING_LABEL}+</>],
+    [<Truck key="t"/>,<>Free Shipping on Orders {freeLabel}+</>],
     [<Palette key="p"/>,'Designed In-House'],
     [<Shirt key="s"/>,'Unique Graphic Tees'],
   ];
@@ -80,6 +84,7 @@ function NavDropdown({label,items,purple,wide,onOpen,onNavigate}:{label:string;i
 }
 
 export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
+  const {collections}=useStore();
   const [q,setQ]=useState(''),[menu,setMenu]=useState(false);
   const [interests,setInterests]=useState<ApiInterest[]|null>(null);
   const asked=useRef(false);
@@ -114,7 +119,7 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
       <nav id="ps-nav" className={'ps-nav'+(menu?' open':'')} aria-label="Main">
         <NavDropdown label="Shop All" purple wide items={shopAll} onOpen={loadInterests} onNavigate={close}/>
         <NavDropdown label="Graphic Tees" items={tees} onNavigate={close}/>
-        <NavDropdown label="Collections" items={[...COLLECTIONS.map(c=>[c.name,collectionHref(c)] as [string,string]),['All Collections','/#collections']]} onNavigate={close}/>
+        <NavDropdown label="Collections" items={[...collections.map(c=>[c.name,collectionHref(c)] as [string,string]),['All Collections','/#collections']]} onNavigate={close}/>
         <Link className="ps-nav-link" href="/designs?sort=newest" onClick={close}>New Arrivals</Link>
         <Link className="ps-nav-link" href="/designs?sort=popular" onClick={close}>Bestsellers</Link>
         <Link className="ps-nav-link orange" href="/designs?sort=price_asc" onClick={close}>Sale</Link>

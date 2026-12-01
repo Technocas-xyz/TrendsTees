@@ -52,7 +52,8 @@ export function readQuery(q:Params):ListingQuery{
 // A collection page adds its own fixed filters: its words (terms) and/or its interest.
 export function apiFilters(x:ListingQuery,collection?:Collection|null):DesignParams{
   const productType=PRODUCT_TYPES.find(t=>t.slug===x.product)?.api||x.product;
-  return {categorySlug:x.niche||x.category||collection?.category,search:x.search,productType,priceMin:x.priceMin,priceMax:x.priceMax,sizes:x.sizes,colors:x.colors,terms:collection?.terms};
+  // the collection's words / interest / hand-picked designs are applied by the API (?collection=<slug>)
+  return {categorySlug:x.niche||x.category,search:x.search,productType,priceMin:x.priceMin,priceMax:x.priceMax,sizes:x.sizes,colors:x.colors,collection:collection?.slug};
 }
 
 // Number of sidebar filters in use (badge on the mobile "Filters" button)
