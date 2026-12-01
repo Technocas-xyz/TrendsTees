@@ -1,7 +1,7 @@
 'use client';
 // Account > Addresses: saved shipping addresses (up to 10). The default one fills the checkout form.
 import {useEffect,useState} from 'react';
-import {getMyAddresses,addMyAddress,updateMyAddress,deleteMyAddress,getStates,type ApiAddress,type ApiSavedAddressBody} from '@/lib/api';
+import {getMyAddresses,addMyAddress,updateMyAddress,deleteMyAddress,getStates,getCities,type ApiAddress,type ApiSavedAddressBody,type ApiState} from '@/lib/api';
 
 const blank:ApiSavedAddressBody={address_label:'Home',recipient_name:'',phone_number:'',line_1:'',line_2:'',city:'',state_region:'',postal_code:'',country_code:'US',is_default_shipping:false};
 const input:React.CSSProperties={width:'100%',height:42,border:'1px solid #e5e7eb',borderRadius:8,padding:'0 12px',font:'inherit',marginTop:6};
@@ -9,11 +9,18 @@ const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 export function AddressesSection(){
   const [list,setList]=useState<ApiAddress[]|null>(null),[edit,setEdit]=useState<{id:number|null;body:ApiSavedAddressBody}|null>(null);
-  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[states,setStates]=useState<string[]>([]);
-  useEffect(()=>{getMyAddresses().then(setList).catch(e=>setError(errText(e)));getStates('US').then(s=>setStates(s.map(x=>x.state_name))).catch(()=>{})},[]);
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[states,setStates]=useState<ApiState[]>([]),[cities,setCities]=useState<string[]>([]);
+  // City list of the chosen state (same lists as checkout), loaded when the state changes
+  const stateName=edit?.body.state_region||'';
+  useEffect(()=>{const st=states.find(x=>x.state_name===stateName);setCities([]);if(!st)return;let live=true;
+    getCities(st.state_id).then(c=>{if(live)setCities(c.map(x=>x.city_name))}).catch(()=>{});return()=>{live=false}},[stateName,states]);
+  useEffect(()=>{getMyAddresses().then(setList).catch(e=>setError(errText(e)));getStates('US').then(setStates).catch(()=>{})},[]);
   async function run(fn:()=>Promise<ApiAddress[]>){setBusy(true);setError('');try{setList(await fn());setEdit(null)}catch(e){setError(errText(e))}finally{setBusy(false)}}
   function save(e:React.FormEvent){e.preventDefault();if(!edit)return;const b={...edit.body,line_2:edit.body.line_2||null};
     if(!/^\d{5}(-\d{4})?$/.test(b.postal_code.trim())){setError('Please enter a valid US ZIP code.');return}
+    const city=cities.find(c=>c.toLowerCase()===b.city.trim().toLowerCase());
+    if(!city){setError('Please choose a city from the list for '+(b.state_region||'the state')+'.');return}
+    b.city=city;
     run(()=>edit.id===null?addMyAddress(b):updateMyAddress(edit.id,b))}
   const set=(k:keyof ApiSavedAddressBody,v:string|boolean)=>setEdit(x=>x&&{...x,body:{...x.body,[k]:v}});
   return <section className="acc-card">
@@ -34,8 +41,9 @@ export function AddressesSection(){
         <label>Full name<input style={input} value={edit.body.recipient_name} maxLength={150} required onChange={e=>set('recipient_name',e.target.value)}/></label>
         <label>Address<input style={input} value={edit.body.line_1} maxLength={200} required onChange={e=>set('line_1',e.target.value)}/></label>
         <label>Apartment, suite (optional)<input style={input} value={edit.body.line_2||''} maxLength={200} onChange={e=>set('line_2',e.target.value)}/></label>
-        <label>City<input style={input} value={edit.body.city} maxLength={100} required onChange={e=>set('city',e.target.value)}/></label>
-        <label>State<select style={input} value={edit.body.state_region} required onChange={e=>set('state_region',e.target.value)}><option value="">Choose…</option>{states.map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>State<select style={input} value={edit.body.state_region} required onChange={e=>setEdit(x=>x&&{...x,body:{...x.body,state_region:e.target.value,city:''}})}><option value="">Choose a state…</option>{states.map(s=><option key={s.state_id} value={s.state_name}>{s.state_name}</option>)}</select></label>
+        <label>City<input style={input} list="acc-city-list" value={edit.body.city} maxLength={100} required disabled={!edit.body.state_region} placeholder={edit.body.state_region?(cities.length?'Start typing, then pick from the list':'Loading cities…'):'Choose a state first'} onChange={e=>set('city',e.target.value)}/>
+          <datalist id="acc-city-list">{cities.map(c=><option key={c} value={c}/>)}</datalist></label>
         <label>ZIP code<input style={input} value={edit.body.postal_code} maxLength={10} required onChange={e=>set('postal_code',e.target.value)}/></label>
         <label>Phone (optional)<input style={input} value={edit.body.phone_number} maxLength={40} onChange={e=>set('phone_number',e.target.value)}/></label>
       </div>
