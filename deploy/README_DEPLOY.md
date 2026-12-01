@@ -42,6 +42,15 @@ Applied files are remembered in the `schema_migrations` table, so nothing runs t
 | Run DB setup by hand | `cd /opt/trendstees/backend && sudo -u trendstees venv/bin/python db_setup.py` |
 | Database backup | `sudo -u postgres pg_dump trendstees_db > backup_$(date +%F).sql` |
 
+## Google Analytics / Meta Pixel (optional)
+They load only after a visitor clicks **Accept** in the cookie banner. To turn them on:
+```
+echo "NEXT_PUBLIC_GA_ID=G-XXXXXXXXXX" | sudo tee /etc/trendstees/frontend.env
+echo "NEXT_PUBLIC_META_PIXEL_ID=1234567890" | sudo tee -a /etc/trendstees/frontend.env
+sudo bash /opt/trendstees/deploy/install.sh   # rebuilds the website with them
+```
+After launch, add the site in Google Search Console and submit `https://DOMAIN/sitemap.xml`.
+
 ## Never on the live site
 - TeePublic demo designs (`SEED_DEMO_DESIGNS=true`) - copyrighted, testing server only.
 - Committing `backend/.env` or `backend/media/`.

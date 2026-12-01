@@ -111,3 +111,13 @@
 .acc-reviewbox li>span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acc-reviewbox .acc-tee{height:56px}
 @media(max-width:900px){.acc-order-actions{grid-column:1/-1;flex-direction:row;justify-content:space-between}.acc-order-actions .acc-outline{flex:1}}
+/* Account > Addresses */
+.acc-addr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:12px}
+.acc-addr{border:1px solid #e5e7eb;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.5}
+.acc-addr div{display:flex;flex-wrap:wrap;gap:6px}.acc-addr .acc-outline{padding:5px 10px;font-size:13px}
+.acc-addr-default{margin-left:8px;background:#ede9fe;color:#5b21b6;border-radius:999px;padding:2px 8px;font-size:11px}
+.acc-addr-form{margin-top:16px}.acc-addr-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acc-addr-grid label{font-size:13px;font-weight:600;color:#374151}
+.acc-check{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:14px}
+.acc-addr-actions{display:flex;gap:8px}
+@media(max-width:600px){.acc-addr-grid{grid-template-columns:1fr}}

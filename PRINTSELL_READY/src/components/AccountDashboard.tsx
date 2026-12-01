@@ -2,7 +2,8 @@
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {LayoutDashboard,ShoppingBag,Heart,UserRound,LogOut,ArrowRight,Crown,MessageCircle,ShoppingCart,CircleHelp,Star} from 'lucide-react';
+import {LayoutDashboard,ShoppingBag,Heart,UserRound,LogOut,ArrowRight,Crown,MessageCircle,ShoppingCart,CircleHelp,Star,MapPin} from 'lucide-react';
+import {AddressesSection} from './AccountAddresses';
 import {loadCart,getMyOrders,getMyOrder,getMe,logoutCustomer,updateProfile,changePassword,deleteAccount,getDesign,toDesign,imageUrl,getVariants,ensureCart,addCartItem,type ApiMyOrder,type ApiTrackedOrder} from '@/lib/api';
 import type {Design} from '@/components/data';
 import {isHiddenSize} from '@/lib/config';
@@ -11,7 +12,7 @@ import {ReturnForm} from './shop/ReturnForm';
 import './account.css';
 type User = {name:string;email:string};
 // Only pages that have real data behind them (no addresses, payments, preferences or password change yet)
-const tabs=[{name:'Account Overview',slug:'',Icon:LayoutDashboard},{name:'My Orders',slug:'orders',Icon:ShoppingBag},{name:'Wishlist',slug:'wishlist',Icon:Heart},{name:'Profile',slug:'profile',Icon:UserRound}];
+const tabs=[{name:'Account Overview',slug:'',Icon:LayoutDashboard},{name:'My Orders',slug:'orders',Icon:ShoppingBag},{name:'Wishlist',slug:'wishlist',Icon:Heart},{name:'Addresses',slug:'addresses',Icon:MapPin},{name:'Profile',slug:'profile',Icon:UserRound}];
 const WISH_KEY='printandsell-wishlist';
 const read=(key:string)=>{try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):null}catch{return null}};
 const dollars=(n:string|number)=>'$'+Number(n).toFixed(2);
@@ -104,8 +105,8 @@ function Dashboard({user,section,orderCode=''}:{user:User;section:string;orderCo
  const ordersEmpty=<div className="acc-empty"><ShoppingBag size={38}/><h3>No orders yet</h3><p>Orders you place while signed in will show up here.</p><Link className="acc-primary" href="/designs">Shop New Tees</Link></div>;
  const wishBody=wishIds.length===0?wishEmpty:!wishDesigns?<p className="acc-muted">Loading saved items…</p>:wishDesigns.length===0?<p className="acc-muted">{wishError||'Your saved designs are no longer available.'}</p>:<>{wishGrid(wishDesigns)}{wishError&&<p className="error">{wishError}</p>}</>;
  const heroArt=imageUrl(orders?.find(o=>o.preview_url)?.preview_url)||wishDesigns?.find(d=>d.image)?.image||null;
- const pageTitle=section==='orders'?'My Orders':section==='wishlist'?'Wishlist':section==='profile'?'Profile':'My Account';
- const sub=section==='overview'?'Manage your orders, saved items and account details.':section==='orders'?'Everything you have ordered, newest first.':section==='profile'?'Your name, password and account.':'Designs you saved.';
+ const pageTitle=section==='addresses'?'Addresses':section==='orders'?'My Orders':section==='wishlist'?'Wishlist':section==='profile'?'Profile':'My Account';
+ const sub=section==='addresses'?'Saved shipping addresses for a faster checkout.':section==='overview'?'Manage your orders, saved items and account details.':section==='orders'?'Everything you have ordered, newest first.':section==='profile'?'Your name, password and account.':'Designs you saved.';
  return <><Header count={cartCount} user={{name:user.name,email:user.email}}/><div className="container page acc-page"><div className="acc-layout">
   <aside className="acc-sidebar"><div className="acc-avatar" aria-hidden="true">{initials(user.name,user.email)}</div><strong>{user.name}</strong><small>{user.email}</small><span className="acc-member"><Crown size={13}/> PrintSteez Member</span>
    <nav aria-label="Account">{tabs.map(({name,slug,Icon})=><Link key={name} href={'/account'+(slug?'/'+slug:'')} className={section===(slug||'overview')?'selected':''}><Icon size={18}/>{name}</Link>)}<button onClick={logout}><LogOut size={18}/> Sign Out</button></nav></aside>
@@ -124,6 +125,7 @@ function Dashboard({user,section,orderCode=''}:{user:User;section:string;orderCo
   {section==='orders'&&(orderCode?<section className="acc-card"><MyOrderDetail code={orderCode} email={user.email}/></section>:ordersError?retryOrders:!orders?<p className="acc-muted">Loading orders…</p>:orders.length===0?<section className="acc-card">{ordersEmpty}</section>:<div className="acc-orders">{orders.map(o=><OrderRow key={o.order_public_code} o={o}/>)}</div>)}
   {section==='wishlist'&&<section className="acc-card">{wishBody}</section>}
   {section==='profile'&&<ProfileSection user={user}/>}
+  {section==='addresses'&&<AddressesSection/>}
   </>}
   </main></div></div><Bottom/></>
 }

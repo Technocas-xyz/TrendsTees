@@ -405,3 +405,13 @@ a.sh-stars{text-decoration:none;color:inherit}
 .sh-rv-actions{display:flex;align-items:center;gap:14px;margin-top:14px}
 @media(max-width:800px){.sh-reviews{padding:18px}.sh-reviews-grid{grid-template-columns:1fr;gap:20px}}
 .sh-check{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}.sh-check+.sh-grid{margin-top:14px}
+/* share row + tags on the design page */
+.sh-share{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 4px;font-size:13px;color:#6b7280}
+.sh-share a,.sh-share button{display:inline-flex;align-items:center;gap:5px;border:1px solid #e5e7eb;border-radius:999px;padding:5px 11px;background:#fff;color:#374151;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.sh-share a:hover,.sh-share button:hover{border-color:#6d28d9;color:#6d28d9}.sh-share svg{width:14px;height:14px}
+.sh-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.sh-tags a{border-radius:999px;background:#f3f0ff;color:#5b21b6;padding:4px 10px;font-size:13px;font-weight:600;text-decoration:none}
+.sh-tags a:hover{background:#ede9fe}
+.sh-saved-addr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;color:#6b7280}
+.sh-saved-addr button{border:1px solid #e5e7eb;border-radius:10px;background:#fff;padding:7px 12px;font:inherit;font-size:13px;color:#374151;cursor:pointer;text-align:left}
+.sh-saved-addr button:hover{border-color:#6d28d9}

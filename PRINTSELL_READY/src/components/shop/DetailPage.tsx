@@ -5,6 +5,7 @@ import {ArrowRight,Check,Heart,Minus,Plus,Ruler,ShoppingCart,Truck} from 'lucide
 import {getDesign,getDesigns,getVariants,toDesign,type ApiDesign,type ApiVariant} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
+import {ShareButtons} from './ShareButtons';
 import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize} from '@/lib/config';
 import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter} from '@/components/home/HomeSections';
@@ -59,6 +60,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
           {tab==='description'&&<div className="sh-prose">
             <h2>About this design</h2>
             <p>{d.description||`${d.name} is an original graphic designed in-house by the PrintSteez team.`}</p>
+            {!!api.tags?.length&&<div className="sh-tags" aria-label="Tags">{api.tags.map(t=><Link key={t} href={'/tag/'+encodeURIComponent(t)}>#{t}</Link>)}</div>}
             <ul className="sh-ticks">
               <li><Check aria-hidden="true"/>Original artwork by the PrintSteez in-house design team</li>
               <li><Check aria-hidden="true"/>Printed to order{product?' on the '+product.product_name:''}, just for you</li>
@@ -138,6 +140,7 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
     <div className="sh-buy">
       <h1 className="sh-title">{d.name}</h1>
       <div className="sh-by"><span className="sh-by-logo" aria-hidden="true">PS</span><div><b>Designed by PrintSteez</b><small>Original in-house design</small></div></div>
+      <ShareButtons title={d.name} image={d.image}/>
       {/* approved reviews only; the link jumps to the Reviews section */}
       <a className="sh-stars" href="#reviews" aria-label={d.reviews>0?d.rating.toFixed(1)+' out of 5 stars, '+d.reviews+(d.reviews===1?' review':' reviews'):'No reviews yet, write the first one'}><Stars value={d.reviews>0?d.rating:0} size={17}/><span>{d.reviews>0?<>{d.rating.toFixed(1)} ({d.reviews} {d.reviews===1?'review':'reviews'})</>:'No reviews yet'}</span></a>
       <p className="sh-price">{!variant&&prices.length>1&&new Set(prices).size>1?'From ':''}{money(price)}</p>

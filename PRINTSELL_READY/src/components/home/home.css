@@ -310,3 +310,11 @@ footer.ps-footer{display:block;background:var(--ps-navy);color:#E5E7EB;padding:0
   .ps-why li{border-left:0;padding-left:0}
 }
 @media(prefers-reduced-motion:reduce){.ps-skel .ps-card-pic,.ps-skel-line,.ps-skel-box{animation:none}.ps-card,.ps-interest,.ps-type,.ps-collection,.ps-heart{transition:none}}
+/* cookie banner (CookieConsent.tsx) */
+.ps-cookie{position:fixed;left:16px;right:16px;bottom:16px;z-index:60;max-width:760px;margin:0 auto;background:#111827;color:#f3f4f6;border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);font-size:14px;line-height:1.5}
+.ps-cookie p{margin:0;flex:1}.ps-cookie a{color:#c4b5fd}
+.ps-cookie div{display:flex;gap:8px;flex-shrink:0}
+.ps-cookie button{border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+.ps-cookie-yes{background:#f97316;color:#fff}.ps-cookie-no{background:#374151;color:#fff}
+@media(max-width:600px){.ps-cookie{flex-direction:column;align-items:stretch}.ps-cookie div button{flex:1}}
+.ps-policies button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}

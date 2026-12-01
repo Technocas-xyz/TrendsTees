@@ -2,10 +2,11 @@
 import Link from 'next/link';
 import {COPYRIGHT_YEAR,SHOW_PAYMENT_ICONS,STORE_NAME,productTypeHref} from '@/lib/config';
 import {useStore} from '@/lib/store';
+import {openCookieSettings} from './CookieConsent';
 import {Logo} from './Logo';
 import {useProductTypes} from './useProductTypes';
 
-const POLICIES:[string,string][]=[['Privacy Policy','/privacy'],['Terms of Service','/terms'],['Cookie Policy','/cookies']];
+const POLICIES:[string,string][]=[['Privacy Policy','/privacy'],['Terms of Service','/terms'],['Cookie Policy','/cookies'],['Copyright & DMCA','/dmca'],['Accessibility','/accessibility']];
 
 const svg={width:20,height:20,viewBox:'0 0 24 24','aria-hidden':true};
 const line={fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round' as const,strokeLinejoin:'round' as const};
@@ -32,7 +33,7 @@ export function SiteFooter(){
   const hoodies=types.find(t=>t.slug==='hoodie');
   const columns:{title:string;links:[string,string][]}[]=[
     {title:'Shop',links:[['All Products','/designs'],['Graphic Tees','/designs'],...(hoodies?[[hoodies.label,productTypeHref(hoodies.slug)] as [string,string]]:[]),['New Arrivals','/designs?sort=newest'],['Bestsellers','/designs?sort=popular'],['Sale','/designs?sort=price_asc']]},
-    {title:'Explore',links:[['Collections','/#collections'],['Trending','/designs?sort=popular'],['About '+STORE_NAME,'/about']]},
+    {title:'Explore',links:[['Browse A–Z','/find'],['Collections','/#collections'],['Trending','/designs?sort=popular'],['About '+STORE_NAME,'/about']]},
     {title:'Help',links:[['FAQs','/faq'],['Shipping & Delivery','/shipping'],['Returns & Exchanges','/returns'],['Order Tracking','/track-order'],['Contact Us','/contact']]},
     {title:'Account',links:[['Sign In','/login'],['Create Account','/signup'],['Wishlist','/wishlist'],['Your Orders','/account/orders']]},
   ];
@@ -50,7 +51,7 @@ export function SiteFooter(){
     </div>
     <div className="ps-footer-bottom">
       <span>© {COPYRIGHT_YEAR} {STORE_NAME}. All rights reserved.</span>
-      <div className="ps-policies">{POLICIES.map(([label,href],i)=><span key={href}>{i>0&&<span className="ps-policy-sep" aria-hidden="true">|</span>}<Link href={href}>{label}</Link></span>)}</div>
+      <div className="ps-policies">{POLICIES.map(([label,href],i)=><span key={href}>{i>0&&<span className="ps-policy-sep" aria-hidden="true">|</span>}<Link href={href}>{label}</Link></span>)}<span><span className="ps-policy-sep" aria-hidden="true">|</span><button type="button" onClick={openCookieSettings}>Cookie settings</button></span></div>
       {SHOW_PAYMENT_ICONS&&<div className="ps-pays" aria-label="Accepted payment methods">
         <Pay label="VISA" fg="#1a1f71" size={13}/><Pay label="MC" fg="#eb001b"/><Pay label="AMEX" bg="#2e77bc" fg="#fff" size={10}/><Pay label="PayPal" fg="#003087" size={10}/><Pay label="Pay" bg="#000" fg="#fff" size={12}/>
       </div>}
