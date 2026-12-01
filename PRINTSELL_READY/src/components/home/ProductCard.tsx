@@ -38,7 +38,7 @@ function pickTees(design:Design,index:number):{main:Tee;alt:Tee|null}{
 // layer: 'main' fades out and 'alt' (the second color) fades in on hover; the alt copy is hidden from screen readers
 function TeeMockup({tee,design,layer}:{tee:Tee;design:Design;layer?:'main'|'alt'}){
   return <span className={'ps-tee '+tee+(layer?' '+layer:'')} aria-hidden={layer==='alt'||undefined}>
-    <img className="ps-tee-img" src={'/mockups/tee-'+tee+'.png'} alt="" loading="lazy" draggable={false}/>
+    <img className="ps-tee-img" src={'/mockups/tee-'+tee+'.webp'} alt="" loading="lazy" draggable={false}/>
     {design.image?<img className="ps-tee-design" style={mockStyle('tshirt',design.scale,design.offset)} src={tee==='black'&&design.darkImage?design.darkImage:design.image} alt={layer==='alt'?'':design.name} loading="lazy"/>:<Shirt className="ps-tee-empty" size={26} strokeWidth={1.4} aria-hidden="true"/>}
   </span>;
 }

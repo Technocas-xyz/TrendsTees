@@ -125,10 +125,10 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   return <div className="sh-detail">
     {/* gallery: thumbnails (one per color + the artwork) and the large mockup */}
     <div className="sh-gallery">
-      <div className="sh-thumbs" role="list" aria-label="Views">
-        {shown.map(c=><button key={c.color_name} type="button" role="listitem" className={'sh-thumb'+(view==='tee'&&c.color_name===color?' on':'')} onClick={()=>pickColor(c.color_name)} aria-label={c.color_name+' tee'}>
+      <div className="sh-thumbs" role="group" aria-label="Views">
+        {shown.map(c=><button key={c.color_name} type="button" className={'sh-thumb'+(view==='tee'&&c.color_name===color?' on':'')} onClick={()=>pickColor(c.color_name)} aria-label={c.color_name+' tee'}>
           <ColorTee {...mock} hex={c.color_hex} colorName={c.color_name} image={d.image}/></button>)}
-        {d.image&&<button type="button" role="listitem" className={'sh-thumb art'+(view==='art'?' on':'')} onClick={()=>setView('art')} aria-label="Artwork only"><img src={d.image} alt=""/></button>}
+        {d.image&&<button type="button" className={'sh-thumb art'+(view==='art'?' on':'')} onClick={()=>setView('art')} aria-label="Artwork only"><img src={d.image} alt=""/></button>}
       </div>
       <div className="sh-main-pic">
         {view==='art'&&d.image?<img className="sh-art" src={d.image} alt={d.name+' artwork'}/>:<ColorTee {...mock} hex={colorInfo?.color_hex} colorName={color||null} image={d.image} alt={d.name+(color?' on a '+color.toLowerCase()+' '+productName.toLowerCase():'')}/>}

@@ -48,10 +48,10 @@ export function DesignRow({id,title,subtitle,href,linkText,params,badge,flame,hi
 // ---- Shop by Product Type ----
 // Types with an active product link to /designs?product_type=<slug>. The others are not links and show "Coming soon".
 const TYPE_TEXT:Record<string,{text:string;img:string}>={
-  tshirt:{text:'Classic graphic tees for every style.',img:'/products/tshirt.png'},
-  hoodie:{text:'Cozy comfort with bold designs.',img:'/products/hoodie.png'},
-  longsleeve:{text:'Graphic styles for cooler days.',img:'/products/longsleeve.png'},
-  sweatshirt:{text:'Everyday comfort, original designs.',img:'/products/sweatshirt.png'},
+  tshirt:{text:'Classic graphic tees for every style.',img:'/products/tshirt.webp'},
+  hoodie:{text:'Cozy comfort with bold designs.',img:'/products/hoodie.webp'},
+  longsleeve:{text:'Graphic styles for cooler days.',img:'/products/longsleeve.webp'},
+  sweatshirt:{text:'Everyday comfort, original designs.',img:'/products/sweatshirt.webp'},
 };
 export function ProductTypes(){
   const a=useApi(()=>getActiveProducts(),'product-types');
@@ -76,7 +76,7 @@ export function Collections(){
   if(!list.length)return null;
   return <section className="ps-section" id="collections" aria-labelledby="ps-collections-title">
     <SectionHead id="ps-collections-title" title="Curated Collections" subtitle="Themed drops and handpicked favorites." href="/designs" linkText="Browse All Collections"/>
-    <div className="ps-collections">{list.map(c=>{const img=collectionImage(c);return <Link key={c.slug} href={collectionHref(c)} className={'ps-collection'+(img?'':' ps-collection-text')} aria-label={'Shop the '+c.name}>{img?<img src={img} alt={c.alt} loading="lazy"/>:<span><b>{c.name}</b><small>{c.description}</small><em>Shop Collection →</em></span>}</Link>})}</div>
+    <div className="ps-collections">{list.map(c=>{const img=collectionImage(c);return <Link key={c.slug} href={collectionHref(c)} className={'ps-collection'+(img?'':' ps-collection-text')} aria-label={img?'Shop the '+c.name:undefined}>{img?<img src={img} alt={c.alt} loading="lazy"/>:<span><b>{c.name}</b><small>{c.description}</small><em>Shop Collection →</em></span>}</Link>})}</div>
   </section>;
 }
 

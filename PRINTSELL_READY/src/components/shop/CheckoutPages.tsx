@@ -31,7 +31,7 @@ function CheckoutHero(){
       <div><h1>Checkout</h1><p>Secure checkout for your PrintSteez order</p></div>
       <div className="sh-co-hero-art" aria-hidden="true">
         <svg viewBox="0 0 400 160" preserveAspectRatio="none"><path d="M120 190 L330 -30" stroke="#6D28D9" strokeWidth="60" strokeLinecap="round"/><path d="M210 200 L400 0" stroke="#F97316" strokeWidth="34" strokeLinecap="round"/><path d="M300 210 L420 80" stroke="#FB923C" strokeWidth="14" strokeLinecap="round"/></svg>
-        <img src="/mockups/tee-black.png" alt=""/>
+        <img src="/mockups/tee-black.webp" alt=""/>
       </div>
     </div>
   </section>;

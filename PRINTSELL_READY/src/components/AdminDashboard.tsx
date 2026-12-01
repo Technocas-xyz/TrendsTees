@@ -70,7 +70,7 @@ function Donut({by}:{by:Record<string,number>}){
 }
 
 function Pic({url,title}:{url:string|null;title:string}){
-  return <span className="adm-tee"><img className="adm-tee-img" src="/mockups/tee-black.png" alt="" loading="lazy"/>{url&&<img className="adm-tee-art" src={imageUrl(url)!} alt={title} loading="lazy"/>}</span>;
+  return <span className="adm-tee"><img className="adm-tee-img" src="/mockups/tee-black.webp" alt="" loading="lazy"/>{url&&<img className="adm-tee-art" src={imageUrl(url)!} alt={title} loading="lazy"/>}</span>;
 }
 
 export function AdminDashboard({me}:{me:ApiMe}){

@@ -13,7 +13,8 @@ export const DEFAULT_DESCRIPTION='Original graphic tees and hoodies, designed in
 export async function apiGet<T>(path:string):Promise<T|null>{
   try{const r=await fetch(API+path,{next:{revalidate:300}});return r.ok?await r.json() as T:null}catch{return null}
 }
-const absImage=(p?:string|null)=>p?(p.startsWith('http')?p:PUBLIC_API+p):undefined;
+// share / Google image: a 1200 px WEBP copy instead of the full print file
+const absImage=(p?:string|null)=>p?(p.startsWith('http')?p:p.startsWith('/media/')?PUBLIC_API+'/media-thumb/1200/'+p.slice(7):PUBLIC_API+p):undefined;
 const clip=(s:string,n=158)=>s.length>n?s.slice(0,n-1).trimEnd()+'…':s;
 
 const INFO:Record<string,[string,string]>={

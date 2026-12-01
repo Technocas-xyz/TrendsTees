@@ -24,7 +24,7 @@ export function mockStyle(product:string|undefined,scale?:number|null,offset?:nu
 }
 const slug=(s?:string|null)=>(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 // Blank tee or hoodie in any color with the design printed on it.
-// A real photo is used when public/mockups/<file>-<color>.png is listed in REAL_MOCKUPS (config.ts). Every other color
+// A real photo is used when public/mockups/<file>-<color>.webp is listed in REAL_MOCKUPS (config.ts). Every other color
 // tints the white photo: a layer in the color, cut to the shirt shape with a CSS mask, then the white photo on top
 // with "multiply" so its folds and shadows stay. On dark colors the "dark shirt version" of the artwork is used.
 export function ColorTee({hex,colorName,image,darkImage,product='tshirt',scale,offset,alt='',className=''}:{hex?:string|null;colorName?:string|null;image?:string|null;darkImage?:string|null;product?:string;scale?:number|null;offset?:number|null;alt?:string;className?:string}){
@@ -37,7 +37,7 @@ export function ColorTee({hex,colorName,image,darkImage,product='tshirt',scale,o
   const real=REAL_MOCKUPS.includes(name);
   const tinted=!real&&!white;
   const art=(b!==null?b<0.45:black)&&darkImage?darkImage:image;
-  const baseUrl='/mockups/'+(real?name:area.file+'-white')+'.png';
+  const baseUrl='/mockups/'+(real?name:area.file+'-white')+'.webp';
   const cls=real&&black?'black':'white';
   return <span className={'ps-tee sh-tee '+cls+' '+className} style={product==='hoodie'?({'--cx':'50%'} as React.CSSProperties):undefined}>
     {tinted&&<span className="sh-tee-tint" style={{background:black?'#171717':color||'#D1D5DB',WebkitMaskImage:'url('+baseUrl+')',maskImage:'url('+baseUrl+')'}} aria-hidden="true"/>}

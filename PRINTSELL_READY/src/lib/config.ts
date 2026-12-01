@@ -91,7 +91,7 @@ export const MOCKUP_COLORS = [
   {name:'Black', hex:'#171717'}, {name:'White', hex:'#FFFFFF'}, {name:'Navy', hex:'#1F2A44'},
   {name:'Heather Grey', hex:'#9EA3A8'}, {name:'Red', hex:'#C8102E'},
 ];
-// Real mockup photos in public/mockups, named <file>-<color>.png (color lower case, spaces as "-").
-// Every other color is the <file>-white.png photo tinted with the color. To use a real photo for a color, drop it in
+// Real mockup photos in public/mockups, named <file>-<color>.webp (color lower case, spaces as "-").
+// Every other color is the <file>-white.webp photo tinted with the color. To use a real photo for a color, drop it in
 // public/mockups and add its name here, e.g. 'hoodie-black'.
 export const REAL_MOCKUPS = ['tee-black', 'tee-white'];
