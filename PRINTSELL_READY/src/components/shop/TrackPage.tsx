@@ -107,7 +107,7 @@ function OrderResult({order,email}:{order:ApiTrackedOrder;email:string}){
           <div className="sh-row"><span>Subtotal</span><b>{money(order.item_subtotal)}</b></div>
           {disc>0&&<div className="sh-row disc"><span>{order.discount_name||'Discount'}</span><b>−{money(disc)}</b></div>}
           <div className="sh-row"><span>Shipping</span><b>{shipTotal===0?'FREE':money(shipTotal)}</b></div>
-          <div className="sh-row"><span>Tax</span><b>{money(order.tax_total)}</b></div>
+          <div className="sh-row"><span>Sales Tax</span><b>{money(order.tax_total)}</b></div>
           <div className="sh-row total"><span>Total</span><b>{money(order.order_total)}</b></div>
         </section>
       </div>

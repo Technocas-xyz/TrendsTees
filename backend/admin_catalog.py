@@ -93,6 +93,9 @@ SETTING_RULES = {
     "support_phone": ("string", 0, 40),
     "social_links": ("social", None, None),
     "low_stock_threshold": ("int", 0, 100000),
+    # sales tax: on/off and percent per US state code
+    "sales_tax_enabled": ("boolean", None, None),
+    "sales_tax_rates": ("tax_rates", 0, 20),
     # admin > Content
     "size_chart": ("size_chart", None, None),
     "hero_banner": ("hero", None, None),
@@ -120,6 +123,18 @@ def clean_setting(key, value):
         if not isinstance(value, bool):
             raise bad
         return value
+    if kind == "tax_rates":
+        # {"CA": 7.25, "TX": 6.25, ...}: two-letter state code -> percent between 0 and 20
+        if not isinstance(value, dict) or len(value) > 80:
+            raise bad
+        out = {}
+        for code, rate in value.items():
+            if not (isinstance(code, str) and len(code) == 2 and code.isalpha()):
+                raise bad
+            if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not lo <= rate <= hi:
+                raise HTTPException(status_code=422, detail=f"Sales tax for {code}: a percent between 0 and 20")
+            out[code.upper()] = round(float(rate), 4)
+        return out
     if kind == "days":
         if not isinstance(value, dict):
             raise bad
