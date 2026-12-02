@@ -257,7 +257,7 @@ function VariantsTable({product,manage,stock,threshold,onChange}:{product:ApiAdm
   return <>{a.error&&<div className="adm-error">{a.error}</div>}<div className="adm-scroll"><table className="adm-table"><thead><tr><th>Color</th><th>Size</th><th>SKU</th><th>Price</th><th>In stock (empty = print on demand)</th><th>Reserved</th><th>Status</th><th></th></tr></thead><tbody>
     {product.variants.map(v=>{const avail=v.quantity_on_hand===null?null:v.quantity_on_hand-(v.quantity_reserved||0);return <tr key={v.product_variant_id}>
       <td><span className="adm-swatch" style={{background:v.color_hex||'#ccc'}}/> {v.color_name||'—'}</td><td>{v.size_code||'—'}</td><td><small>{v.sku}</small></td>
-      <td>{manage?<span className="adm-inline"><input type="number" min="0" step="0.01" value={val(v).price} onChange={e=>set(v,'price',e.target.value)} onBlur={()=>{if(Number(val(v).price)!==Number(v.customer_price))savePrice(v)}}/></span>:money(v.customer_price)}</td>
+      <td>{manage?<span className="adm-inline"><input type="number" min="0" step="0.01" value={val(v).price} onChange={e=>set(v,'price',e.target.value)} onBlur={()=>{if(Number(val(v).price)!==Number(v.customer_price))savePrice(v)}}/></span>:money(v.customer_price)}{v.compare_at_price?<small className="adm-muted"> sale, was {money(v.compare_at_price)}</small>:null}</td>
       <td>{stock?<span className="adm-inline"><input type="number" min="0" step="1" placeholder="POD" value={val(v).qty} onChange={e=>set(v,'qty',e.target.value)} onBlur={()=>{if(val(v).qty!==(v.quantity_on_hand===null?'':String(v.quantity_on_hand)))saveQty(v)}}/>{avail!==null&&avail<=threshold&&<b style={{color:'#db3f52',marginLeft:6}}>low</b>}</span>:(v.quantity_on_hand??'POD')}</td>
       <td>{v.quantity_reserved??'—'}</td><td><StatusPill status={v.variant_status}/></td>
       <td>{manage&&<RowMenu name={v.sku} items={[{label:v.variant_status==='active'?'Hide from store':'Show in store',onClick:()=>toggle(v)}]}/>}</td>
@@ -287,13 +287,15 @@ function ProductForm({p,onClose,onSaved}:{p:ApiAdminProduct;onClose:()=>void;onS
 function PricingForm({p,onClose,onSaved}:{p:ApiAdminProduct;onClose:()=>void;onSaved:(p:ApiAdminProduct)=>void}){
   const priceOf=(size:string)=>{const v=p.variants.find(x=>x.size_code===size);return v?Number(v.customer_price):null};
   const base=priceOf('M')??priceOf('S')??0;
-  const [f,setF]=useState<Record<string,string>>({base:String(base),...Object.fromEntries(['2XL','3XL'].map(s=>[s,String(Math.max(0,(priceOf(s)??base)-base))]))});
+  const comp=Number(p.variants.find(x=>x.size_code==='M')?.compare_at_price||0);
+  const [f,setF]=useState<Record<string,string>>({base:String(base),compare:comp?String(comp):'',...Object.fromEntries(['2XL','3XL'].map(s=>[s,String(Math.max(0,(priceOf(s)??base)-base))]))});
   const a=useAction();
-  async function save(e:React.FormEvent){e.preventDefault();const r=await a.run(()=>setProductPricing(p.product_id,Number(f.base),{'2XL':Number(f['2XL'])||0,'3XL':Number(f['3XL'])||0}));if(r)onSaved(r)}
+  async function save(e:React.FormEvent){e.preventDefault();const r=await a.run(()=>setProductPricing(p.product_id,Number(f.base),{'2XL':Number(f['2XL'])||0,'3XL':Number(f['3XL'])||0},Number(f.compare)>0?Number(f.compare):null));if(r)onSaved(r)}
   return <Modal title={'Prices: '+p.product_name} onClose={onClose}><form className="adm-form" onSubmit={save}>
-    <p className="adm-muted" style={{marginTop:0}}>Sets every color and size at once: base price + the extra for 2XL / 3XL. You can still change single variants afterwards.</p>
+    <p className="adm-muted" style={{marginTop:0}}>Sets every color and size at once: base price + the extra for 2XL / 3XL. For a sale, enter the regular price: the design page shows it crossed out with &quot;Save %&quot;. You can still change single variants afterwards.</p>
     <div className="adm-modalgrid">
-      <label>Base price, S–XL ($)<input type="number" min="0" step="0.01" value={f.base} onChange={e=>setF({...f,base:e.target.value})} required/></label><span/>
+      <label>Base price, S–XL ($)<input type="number" min="0" step="0.01" value={f.base} onChange={e=>setF({...f,base:e.target.value})} required/></label>
+      <label>Sale: regular price, S–XL ($, empty = no sale)<input type="number" min="0" step="0.01" value={f.compare} onChange={e=>setF({...f,compare:e.target.value})} placeholder="e.g. 25.00"/></label>
       <label>Extra for 2XL ($)<input type="number" min="0" step="0.01" value={f['2XL']} onChange={e=>setF({...f,'2XL':e.target.value})}/></label>
       <label>Extra for 3XL ($)<input type="number" min="0" step="0.01" value={f['3XL']} onChange={e=>setF({...f,'3XL':e.target.value})}/></label>
     </div>
@@ -480,7 +482,9 @@ export function ImportPanel(){
 // ================================================================ Content: home banner, About, FAQ, size guide
 
 type ChartRow={size:string;chest:number;length:number};
-const CHART_TYPES:[string,string][]=[['tshirt','T-Shirt'],['hoodie','Hoodie'],['longsleeve','Long Sleeve'],['sweatshirt','Sweatshirt']];
+const CHART_TYPES:[string,string][]=[['tshirt','T-Shirt'],['hoodie','Hoodie'],['sweatshirt','Sweatshirt'],['tank_top','Tank Top'],['sweatpants','Sweatpants']];
+// sweatpants are measured at the waist (flat) and the inseam
+const chartLabels=(t:string)=>t==='sweatpants'?['Waist, flat (in)','Inseam (in)']:['Chest width (in)','Length (in)'];
 
 export function ContentPanel({me}:{me:ApiMe}){
   const rows=useLoad(getStoreSettings,'content-settings');
@@ -536,7 +540,7 @@ function ContentForm({initial,manage}:{initial:Record<string,unknown>;manage:boo
     <section className="adm-panel"><h2>Size guide</h2>
       <p className="adm-muted">Chest width and body length in inches, measured flat. Shown on the design page for the chosen product. Leave a size empty to hide it.</p>
       <div className="adm-tabs" style={{marginBottom:12}}>{CHART_TYPES.map(([k,l])=><button type="button" key={k} className={type===k?'active':''} onClick={()=>setType(k)}>{l}</button>)}</div>
-      <div className="adm-scroll"><table className="adm-table"><thead><tr><th>Size</th><th>Chest width (in)</th><th>Length (in)</th></tr></thead><tbody>
+      <div className="adm-scroll"><table className="adm-table"><thead><tr><th>Size</th><th>{chartLabels(type)[0]}</th><th>{chartLabels(type)[1]}</th></tr></thead><tbody>
         {rowsFor(type).map(r=><tr key={r.size}><td><b>{r.size}</b></td>
           <td><span className="adm-inline"><input type="number" min="0" max="99" step="0.5" value={r.chest||''} disabled={!manage} onChange={e=>setCell(r.size,'chest',e.target.value)}/></span></td>
           <td><span className="adm-inline"><input type="number" min="0" max="99" step="0.5" value={r.length||''} disabled={!manage} onChange={e=>setCell(r.size,'length',e.target.value)}/></span></td></tr>)}

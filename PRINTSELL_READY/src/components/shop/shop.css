@@ -415,3 +415,7 @@ a.sh-stars{text-decoration:none;color:inherit}
 .sh-saved-addr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;color:#6b7280}
 .sh-saved-addr button{border:1px solid #e5e7eb;border-radius:10px;background:#fff;padding:7px 12px;font:inherit;font-size:13px;color:#374151;cursor:pointer;text-align:left}
 .sh-saved-addr button:hover{border-color:#6d28d9}
+
+/* sale price on the design page */
+.sh-compare{margin-left:10px;color:#9ca3af;font-size:.6em;font-weight:600}
+.sh-save{margin-left:10px;background:#fee2e2;color:#b91c1c;border-radius:999px;padding:3px 10px;font-size:.45em;font-weight:800;vertical-align:middle}

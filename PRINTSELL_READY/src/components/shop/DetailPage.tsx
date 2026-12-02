@@ -72,7 +72,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
           {tab==='size'&&<div className="sh-prose">
             <h2>Size guide{product?': '+product.product_name:''}</h2>
             <p>Unisex regular fit. If you&apos;re between sizes, or like a roomier look, choose the larger size.</p>
-            {(()=>{const sizeRows=(product&&sizeChart[product.product_type])||sizeChart.tshirt||SIZE_CHART;return sizeRows.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">Chest width (in)</th><th scope="col">Length (in)</th></tr></thead>
+            {(()=>{const sizeRows=(product&&sizeChart[product.product_type])||sizeChart.tshirt||SIZE_CHART;return sizeRows.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">{product?.product_type==='sweatpants'?'Waist, flat (in)':'Chest width (in)'}</th><th scope="col">{product?.product_type==='sweatpants'?'Inseam (in)':'Length (in)'}</th></tr></thead>
               <tbody>{sizeRows.filter(r=>!isHiddenSize(r.size)).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
               <p><b>Sizes:</b> {SIZES.join(', ')}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
             <h3>How to measure</h3>
@@ -114,6 +114,8 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   const colorInfo=colors.find(c=>c.color_name===color);
   const prices=(forColor.length?forColor:variants).map(x=>Number(x.customer_price));
   const price=variant?Number(variant.customer_price):prices.length?Math.min(...prices):d.price;
+  const cheapest=variant||(forColor.length?forColor:variants).find(x=>Number(x.customer_price)===price);
+  const compare=cheapest?.compare_at_price?Number(cheapest.compare_at_price):0;
   const reset=()=>{setAdded(false);setError('')};
   const pickColor=(c:string)=>{setColor(c);setView('tee');setSize(s=>{const x=variants.find(y=>y.color_name===c&&y.size_code.toUpperCase()===s);return x&&x.in_stock!==false?s:''});reset()};
   const pickQty=(n:number)=>{setQty(Math.min(100,Math.max(1,Math.round(n)||1)));reset()};
@@ -145,7 +147,9 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
       <ShareButtons title={d.name} image={d.image}/>
       {/* approved reviews only; the link jumps to the Reviews section */}
       <a className="sh-stars" href="#reviews" aria-label={d.reviews>0?d.rating.toFixed(1)+' out of 5 stars, '+d.reviews+(d.reviews===1?' review':' reviews'):'No reviews yet, write the first one'}><Stars value={d.reviews>0?d.rating:0} size={17}/><span>{d.reviews>0?<>{d.rating.toFixed(1)} ({d.reviews} {d.reviews===1?'review':'reviews'})</>:'No reviews yet'}</span></a>
-      <p className="sh-price">{!variant&&prices.length>1&&new Set(prices).size>1?'From ':''}{money(price)}</p>
+      <p className="sh-price">{!variant&&prices.length>1&&new Set(prices).size>1?'From ':''}{money(price)}
+        {/* sale: regular price crossed out + Save % (admin > Products & Stock > Prices) */}
+        {compare>price&&<><s className="sh-compare">{money(compare)}</s><span className="sh-save">Save {Math.round((1-price/compare)*100)}%</span></>}</p>
 
       {products.length>0&&<div className="sh-opt">
         <span className="sh-opt-label">Product Type</span>

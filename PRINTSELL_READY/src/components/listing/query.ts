@@ -37,7 +37,7 @@ export function readQuery(q:Params):ListingQuery{
     category:(q.get('category')||'').trim(),
     niche:(q.get('niche')||'').trim(),
     search:(q.get('search')||'').trim().slice(0,100),
-    // ?product_type=tshirt|hoodie|longsleeve|sweatshirt; the older ?product= links still work
+    // ?product_type=tshirt|hoodie|sweatshirt|tanktop|sweatpants; the older ?product= links still work
     product:(q.get('product_type')||q.get('product')||'').trim().toLowerCase(),
     sort:SORTS.some(s=>s[1]===sort)?sort:'',
     page:Math.max(1,parseInt(q.get('page')||'1',10)||1),
