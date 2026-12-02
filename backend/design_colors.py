@@ -8,9 +8,10 @@
 
 import os
 import threading
+import time
 
 from fastapi import Request
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel
 
 import main as m
@@ -57,13 +58,96 @@ def refresh_tones(cursor, design_id=None):
                        (tone, row["preview_file_id"], row["design_id"]))
 
 
+# ---------------------------------------------------------------------------------------------
+# White background removal
+# Many artworks are saved with a solid white background instead of a transparent one, which shows
+# as a white box on colored shirts. The white that touches the image border is made transparent
+# (white inside the artwork, like eyes or text, is kept). The original file stays as it is; the
+# design gets a new "-nobg.png" file. Files that were checked get files.background_type set, so
+# each file is looked at only once.
+
+def remove_white_background(path):
+    # Returns the image with a transparent background, or None when it already has one / is not white
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+    w, h = im.size
+    border = ([(x, 0) for x in range(0, w, 4)] + [(x, h - 1) for x in range(0, w, 4)] +
+              [(0, y) for y in range(0, h, 4)] + [(w - 1, y) for y in range(0, h, 4)])
+    px = im.load()
+    clear = sum(1 for p in border if px[p][3] < 30)
+    white = sum(1 for p in border if px[p][3] >= 30 and min(px[p][:3]) > 235)
+    if clear > len(border) * 0.5 or white < len(border) * 0.85:
+        return None
+    # Flood fill the white from every white border point, then make the filled pixels transparent
+    mark = (255, 0, 254)
+    rgb = Image.new("RGB", im.size, (255, 255, 255))
+    rgb.paste(im, mask=im.getchannel("A"))
+    if any(rgb.getpixel(p) == mark for p in border):
+        return None
+    for p in border:
+        if rgb.getpixel(p) != mark and min(rgb.getpixel(p)) > 235:
+            ImageDraw.floodfill(rgb, p, mark, thresh=40)
+    # keep = 255 where the pixel is not the fill color, 0 where it is
+    diff = ImageChops.difference(rgb, Image.new("RGB", im.size, mark)).convert("L")
+    keep = diff.point(lambda v: 255 if v > 0 else 0)
+    im.putalpha(ImageChops.darker(im.getchannel("A"), keep))
+    return im
+
+
+def clean_backgrounds(cursor, design_id=None):
+    cursor.execute("""
+        SELECT d.design_id, d.artwork_file_id, d.preview_file_id, f.storage_key, f.uploaded_by_user_id
+        FROM designs d JOIN files f ON f.file_id = d.preview_file_id
+        WHERE f.background_type IS NULL
+          AND (%s::bigint IS NULL OR d.design_id = %s)
+        LIMIT 100""", (design_id, design_id))
+    for row in cursor.fetchall():
+        path = os.path.join(m.MEDIA_DIR, row["storage_key"])
+        try:
+            clean = remove_white_background(path)
+        except Exception as e:   # missing or unreadable file: leave it
+            print("BACKGROUND:", row["design_id"], repr(e))
+            clean = None
+        if clean is None:
+            cursor.execute("UPDATE files SET background_type = 'kept' WHERE file_id = %s", (row["preview_file_id"],))
+            continue
+        key = row["storage_key"].rsplit(".", 1)[0] + "-nobg.png"
+        clean.save(os.path.join(m.MEDIA_DIR, key), optimize=True)
+        cursor.execute("""
+            INSERT INTO files (uploaded_by_user_id, file_kind, original_name, storage_key, mime_type,
+                               file_size_bytes, width_px, height_px, background_type)
+            VALUES (%s, 'artwork', %s, %s, 'image/png', %s, %s, %s, 'transparent')
+            ON CONFLICT (storage_key) DO UPDATE SET file_size_bytes = EXCLUDED.file_size_bytes
+            RETURNING file_id""",
+            (row["uploaded_by_user_id"], os.path.basename(key), key,
+             os.path.getsize(os.path.join(m.MEDIA_DIR, key)), clean.width, clean.height))
+        new_id = cursor.fetchone()["file_id"]
+        cursor.execute("UPDATE files SET background_type = 'white' WHERE file_id = %s", (row["preview_file_id"],))
+        # The print file changes too when it was the same image
+        cursor.execute("""UPDATE designs SET preview_file_id = %s,
+                              artwork_file_id = CASE WHEN artwork_file_id = %s THEN %s ELSE artwork_file_id END
+                          WHERE design_id = %s""",
+                       (new_id, row["preview_file_id"], new_id, row["design_id"]))
+        print("BACKGROUND removed:", row["design_id"], key)
+
+
 def refresh_all():
     try:
         with m.get_connection() as conn:
             with conn.cursor() as cursor:
+                clean_backgrounds(cursor)
+            conn.commit()
+            with conn.cursor() as cursor:
                 refresh_tones(cursor)
     except Exception as e:
         print("ART TONE refresh failed:", repr(e))
+
+
+def refresh_loop():
+    # New uploads get cleaned within a couple of minutes (and right away when their page is opened)
+    while True:
+        refresh_all()
+        time.sleep(120)
 
 
 class ArtToneBody(BaseModel):
@@ -72,7 +156,7 @@ class ArtToneBody(BaseModel):
 
 def register(app):
     # Measure all designs in the background when the backend starts (new designs: on their first view)
-    threading.Thread(target=refresh_all, daemon=True).start()
+    threading.Thread(target=refresh_loop, daemon=True).start()
 
     @app.put("/admin/designs/{code}/art-tone")
     def set_art_tone(code: str, body: ArtToneBody, request: Request):
