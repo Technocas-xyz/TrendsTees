@@ -41,6 +41,7 @@ export function AddressesSection(){
         <label>Full name<input style={input} value={edit.body.recipient_name} maxLength={150} required onChange={e=>set('recipient_name',e.target.value)}/></label>
         <label>Address<input style={input} value={edit.body.line_1} maxLength={200} required onChange={e=>set('line_1',e.target.value)}/></label>
         <label>Apartment, suite (optional)<input style={input} value={edit.body.line_2||''} maxLength={200} onChange={e=>set('line_2',e.target.value)}/></label>
+        <label>Country<select style={input} value="US" disabled><option value="US">United States</option></select></label>
         <label>State<select style={input} value={edit.body.state_region} required onChange={e=>setEdit(x=>x&&{...x,body:{...x.body,state_region:e.target.value,city:''}})}><option value="">Choose a state…</option>{states.map(s=><option key={s.state_id} value={s.state_name}>{s.state_name}</option>)}</select></label>
         <label>City<input style={input} list="acc-city-list" value={edit.body.city} maxLength={100} required disabled={!edit.body.state_region} placeholder={edit.body.state_region?(cities.length?'Start typing, then pick from the list':'Loading cities…'):'Choose a state first'} onChange={e=>set('city',e.target.value)}/>
           <datalist id="acc-city-list">{cities.map(c=><option key={c} value={c}/>)}</datalist></label>

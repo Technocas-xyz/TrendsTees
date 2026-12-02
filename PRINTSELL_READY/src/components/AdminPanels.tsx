@@ -144,7 +144,7 @@ function OrderDetail({me,code,onBack}:{me:ApiMe;code:string;onBack:()=>void}){
               <div className="adm-line"><span>Subtotal</span><b>{money(o.item_subtotal)}</b></div>
               {Number(o.discount_total)>0&&<div className="adm-line"><span>{o.discount_name||'Discount'}</span><b>-{money(o.discount_total)}</b></div>}
               <div className="adm-line"><span>Shipping</span><b>{Number(o.shipping_total)===0?'FREE':money(o.shipping_total)}</b></div>
-              <div className="adm-line"><span>Tax</span><b>{money(o.tax_total)}</b></div>
+              <div className="adm-line"><span>Sales Tax</span><b>{money(o.tax_total)}</b></div>
               <div className="adm-line total"><span>Total</span><b>{money(o.order_total)}</b></div>
             </div>
           </section>
