@@ -90,10 +90,11 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   const asked=useRef(false);
   const router=useRouter(),pathname=usePathname();
   useEffect(()=>{setMenu(false)},[pathname]);
-  // The interest list for "Shop All" is loaded the first time that menu opens
+  // The interest list for the "Collections" menu is loaded the first time that menu opens
   function loadInterests(){if(asked.current)return;asked.current=true;getInterests().then(setInterests).catch(()=>{asked.current=false;setInterests([])})}
   const close=()=>setMenu(false);
-  const shopAll:[string,string][]|null=interests&&[['All Designs','/designs'],...interests.map(i=>[i.category_name,'/designs?category='+encodeURIComponent(i.category_slug)] as [string,string])];
+  // Collections menu: the collections from admin, then every interest (Anime, Gaming, ...)
+  const collectionsMenu:[string,string][]|null=interests&&[...collections.map(c=>[c.name,collectionHref(c)] as [string,string]),...interests.map(i=>[i.category_name,'/designs?category='+encodeURIComponent(i.category_slug)] as [string,string])];
   // Graphic Tees: only product types that have an active product
   const types=useProductTypes();
   const tees:[string,string][]|null=types&&[['All Graphic Tees','/designs'],...types.map(t=>[t.label,productTypeHref(t.slug)] as [string,string])];
@@ -117,12 +118,12 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
         </div>
       </div>
       <nav id="ps-nav" className={'ps-nav'+(menu?' open':'')} aria-label="Main">
-        <NavDropdown label="Shop All" purple wide items={shopAll} onOpen={loadInterests} onNavigate={close}/>
+        <Link className="ps-nav-link purple" href="/designs" onClick={close}>Shop All</Link>
         <NavDropdown label="Graphic Tees" items={tees} onNavigate={close}/>
-        <NavDropdown label="Collections" items={[...collections.map(c=>[c.name,collectionHref(c)] as [string,string]),['All Collections','/#collections']]} onNavigate={close}/>
+        <NavDropdown label="Collections" wide items={collectionsMenu} onOpen={loadInterests} onNavigate={close}/>
         <Link className="ps-nav-link" href="/designs?sort=newest" onClick={close}>New Arrivals</Link>
         <Link className="ps-nav-link" href="/designs?sort=popular" onClick={close}>Bestsellers</Link>
-        <Link className="ps-nav-link orange" href="/designs?sort=price_asc" onClick={close}>Sale</Link>
+        <Link className="ps-nav-link orange" href="/designs?sale=1" onClick={close}>Sale</Link>
       </nav>
     </header>
   </>;

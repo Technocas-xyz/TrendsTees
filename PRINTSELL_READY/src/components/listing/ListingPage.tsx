@@ -28,7 +28,7 @@ function useIsMobile(){
 }
 
 // Word used in titles for each product type (?product_type=...)
-const NOUNS:Record<string,string>={hoodie:'Hoodies',sweatshirt:'Sweatshirts',tanktop:'Tank Tops',sweatpants:'Sweatpants',};
+const NOUNS:Record<string,string>={tshirt:'T-Shirts',hoodie:'Hoodies',sweatshirt:'Sweatshirts',tanktop:'Tank Tops',sweatpants:'Sweatpants',};
 
 // /designs listing, and /collections/<slug> (same page, filtered by the collection from admin > Collections).
 // categoryImages = banner images in public/categories (read on the server).
@@ -73,18 +73,27 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   const noun=typeNoun||'T-Shirts';
   const interestName=interest?.category_name||(query.category?titleCase(query.category):'');
   const nicheName=query.niche?(niches.find(n=>sameText(n.category_slug,query.niche))?.category_name||facets.data?.niches.find(n=>sameText(n.category_slug,query.niche))?.category_name||titleCase(query.niche)):'';
-  // Sale = /designs?sort=price_asc with nothing else chosen. There are no sale prices yet, so it is "lowest price first".
-  const deals=query.sort==='price_asc'&&!query.category&&!query.search&&!query.product&&!collection;
+  // Menu pages get their own banner: Sale (/designs?sale=1), New Arrivals (?sort=newest), Bestsellers (?sort=popular)
+  const plain=!query.category&&!query.search&&!collection&&!tag;
+  const deals=query.sale&&plain;
+  const page=deals?'sale':plain&&query.sort==='newest'?'new':plain&&query.sort==='popular'?'best':'';
+  const what2=typeNoun||'Tees';
+  const PAGE_TEXT:Record<string,[string,string,string]>={
+    sale:['SALE','Sale','Graphic '+what2.toLowerCase()+' at a reduced price, for a limited time. Free US shipping on orders over '+FREE_SHIPPING_LABEL+'.'],
+    new:['JUST DROPPED','New Arrivals','The newest graphic '+what2.toLowerCase()+', fresh from the PrintSteez studio.'],
+    best:['BESTSELLERS','Bestsellers','Our most-ordered graphic '+what2.toLowerCase()+': the designs customers love most.'],
+  };
+  const pageText=PAGE_TEXT[page];
 
-  const heroTitle=query.search?'Search: "'+query.search+'"':deals?'Deals':interestName?interestName+' '+noun:'All Graphic '+(typeNoun||'Tees');
+  const heroTitle=query.search?'Search: "'+query.search+'"':pageText?pageText[1]+(typeNoun?': '+typeNoun:''):interestName?interestName+' '+noun:'All Graphic '+what2;
   const heroText=query.search
     ?'Original graphic tees matching "'+query.search+'"'+(interestName?' in '+interestName:'')+', designed in-house and printed just for you.'
-    :deals?'Our best-value graphic tees, lowest price first. Free US shipping on orders over '+FREE_SHIPPING_LABEL+'.'
-    :interest?.description||'Original graphic tees, designed in-house by the PrintSteez team and printed just for you.';
+    :pageText?pageText[2]
+    :interest?.description||(typeNoun?'Original graphic '+typeNoun.toLowerCase()+', designed in-house by the PrintSteez team and printed just for you.':'Original graphic tees, designed in-house by the PrintSteez team and printed just for you.');
   // The banner image is only a background (the text is code), so it fits any title: search, hoodies, ...
   const slug=(query.category||'all').toLowerCase();
   // banner uploaded in admin first, then public/categories/<slug>.webp
-  const heroImage=deals?null:interest?.banner_url&&!query.niche?{slug,src:imageUrl(interest.banner_url)!,width:2400,height:533}:categoryImages.find(c=>c.slug===slug)||null;
+  const heroImage=pageText?null:interest?.banner_url&&!query.niche?{slug,src:imageUrl(interest.banner_url)!,width:2400,height:533}:categoryImages.find(c=>c.slug===slug)||null;
   const heroCover=heroImage?null:imageUrl(interest?.cover_url);
 
   const total=list.data?.total??null;
@@ -112,7 +121,7 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
       {collection&&collectionImage(collection)?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)!}/>:tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={collection.name} description={collection.description} image={null} cover={null}/>:
-        <CategoryHero label={deals?'SALE':'GRAPHIC '+(typeNoun||'TEES').toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
+        <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}
 
@@ -144,13 +153,13 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
                 <button type="button" className="ps-btn ps-btn-purple" onClick={handlers.onClear}>Clear All Filters</button>
               </>:<>
                 {/* nothing here at all (new collection, empty interest, search without results) */}
-                <h3>{collection?'This collection is getting its first designs':query.search?'No designs found for "'+query.search+'"':'No designs here yet'}</h3>
+                <h3>{collection?'This collection is getting its first designs':query.search?'No designs found for "'+query.search+'"':deals?'No sale running right now':'No designs here yet'}</h3>
                 <p>{collection?'Our in-house team is working on new pieces for it. Check back soon.':'Try another search, or browse everything we have.'}</p>
                 <Link className="ps-btn ps-btn-purple" href="/designs">Browse all designs</Link>
               </>}
             </div>:
             <div className={'pl-grid'+(list.loading?' updating':'')} aria-busy={list.loading}>
-              {list.data.items.map((d,i)=><ProductCard key={d.id} design={d} index={i} wished={wishlist.includes(d.id)} onWish={onWish}/>)}
+              {list.data.items.map((d,i)=><ProductCard key={d.id} design={d} index={i} product={filters.productType||undefined} wished={wishlist.includes(d.id)} onWish={onWish}/>)}
             </div>}
 
           {list.data&&!list.error&&<Pagination page={query.page} pages={pages} href={n=>hrefWith({page:n>1?String(n):''})} onNavigate={toResults}/>}

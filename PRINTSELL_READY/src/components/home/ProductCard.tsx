@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {Heart,Shirt} from 'lucide-react';
 import type {Design} from '@/components/data';
-import {mockStyle} from '@/components/shop/ShopBits';
+import {ColorTee,mockStyle} from '@/components/shop/ShopBits';
 
 // Reviews do not exist yet. Pass `rating` only when real review data is available; without it the stars row
 // stays empty (its height is kept, so all cards in a row stay the same height).
@@ -36,7 +36,11 @@ function pickTees(design:Design,index:number):{main:Tee;alt:Tee|null}{
 
 // Blank tee with the design printed on the chest (about 48% of the shirt width, from 28% of its height)
 // layer: 'main' fades out and 'alt' (the second color) fades in on hover; the alt copy is hidden from screen readers
-function TeeMockup({tee,design,layer}:{tee:Tee;design:Design;layer?:'main'|'alt'}){
+// product: another product type (hoodie, tank_top, ...) shows the design on that product's mockup instead
+function TeeMockup({tee,design,layer,product}:{tee:Tee;design:Design;layer?:'main'|'alt';product?:string}){
+  if(product&&product!=='tshirt')return <span aria-hidden={layer==='alt'||undefined} style={{display:'contents'}}>
+    <ColorTee product={product} colorName={tee==='black'?'Black':'White'} image={design.image} darkImage={design.darkImage} scale={design.scale} offset={design.offset} alt={layer==='alt'?'':design.name} className={layer||''}/>
+  </span>;
   return <span className={'ps-tee '+tee+(layer?' '+layer:'')} aria-hidden={layer==='alt'||undefined}>
     <img className="ps-tee-img" src={'/mockups/tee-'+tee+'.webp'} alt="" loading="lazy" draggable={false}/>
     {design.image?<img className="ps-tee-design" style={mockStyle('tshirt',design.scale,design.offset)} src={tee==='black'&&design.darkImage?design.darkImage:design.image} alt={layer==='alt'?'':design.name} loading="lazy"/>:<Shirt className="ps-tee-empty" size={26} strokeWidth={1.4} aria-hidden="true"/>}
@@ -54,16 +58,17 @@ function ColorDots({swatches}:{swatches:{name:string;hex:string|null}[]}){
   </div>;
 }
 
-export function ProductCard({design,index=0,rating,badge,wished,onWish}:{design:Design;index?:number;rating?:Rating|null;badge?:'New'|'Bestseller';wished:boolean;onWish:(id:string)=>void}){
-  const href='/designs/'+encodeURIComponent(design.id);
+// product: API product type the card shows (listing filtered by product type); the link opens the design on that product
+export function ProductCard({design,index=0,rating,badge,wished,onWish,product}:{design:Design;index?:number;rating?:Rating|null;badge?:'New'|'Bestseller';wished:boolean;onWish:(id:string)=>void;product?:string}){
+  const href='/designs/'+encodeURIComponent(design.id)+(product&&product!=='tshirt'?'?product='+encodeURIComponent(product):'');
   const {main,alt}=pickTees(design,index);
   // Approved reviews from GET /designs (rating_avg / rating_count), unless a rating is passed in
   if(rating===undefined&&design.reviews>0)rating={average:design.rating,count:design.reviews};
   return <article className={'ps-card'+(alt?' has-alt':'')}>
     <div className="ps-card-pic">
       <Link href={href} className="ps-card-link" aria-label={design.name} tabIndex={-1}>
-        <TeeMockup tee={main} design={design} layer={alt?'main':undefined}/>
-        {alt&&<TeeMockup tee={alt} design={design} layer="alt"/>}
+        <TeeMockup tee={main} design={design} layer={alt?'main':undefined} product={product}/>
+        {alt&&<TeeMockup tee={alt} design={design} layer="alt" product={product}/>}
       </Link>
       {badge&&<span className={'ps-badge '+(badge==='New'?'new':'best')}>{badge}</span>}
       <button type="button" className="ps-heart" aria-pressed={wished} aria-label={(wished?'Remove from wishlist: ':'Add to wishlist: ')+design.name} onClick={()=>onWish(design.id)}>
