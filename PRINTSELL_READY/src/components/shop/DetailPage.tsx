@@ -6,7 +6,7 @@ import {getDesign,getDesigns,getVariants,suitsArt,toDesign,type ApiDesign,type A
 import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
 import {ShareButtons} from './ShareButtons';
-import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize} from '@/lib/config';
+import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize,mockupKey} from '@/lib/config';
 import {useStore as useSiteStore} from '@/lib/store';
 import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter} from '@/components/home/HomeSections';
@@ -43,7 +43,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
   return <main className="sh-page">
     <div className="sh-wrap">
       <Breadcrumb items={[{label:'Designs',href:'/designs'},...(api.category_slug?[{label:api.category_name||'Interest',href:'/designs?category='+encodeURIComponent(api.category_slug)}]:[]),{label:d.name}]}/>
-      {product?<Buy key={product.product_id} mock={{product:product.product_type,scale:product.scale_percent,offset:product.offset_y,darkImage:d.darkImage}} d={d} productId={product.product_id} productName={product.product_name} products={products} setProductId={setProductId} wished={wished} onWish={onWish} add={add} openSizeGuide={openSizeGuide}/>:
+      {product?<Buy key={product.product_id} mock={{product:mockupKey(product.product_type,product.style_name),scale:product.scale_percent,offset:product.offset_y,darkImage:d.darkImage}} d={d} productId={product.product_id} productName={product.product_name} products={products} setProductId={setProductId} wished={wished} onWish={onWish} add={add} openSizeGuide={openSizeGuide}/>:
         <div className="sh-detail">
           <div className="sh-gallery"><div className="sh-main-pic"><ColorTee image={d.image} alt={d.name}/></div></div>
           <div className="sh-buy"><h1 className="sh-title">{d.name}</h1><p className="sh-muted">This design is not available on any product yet.</p>
