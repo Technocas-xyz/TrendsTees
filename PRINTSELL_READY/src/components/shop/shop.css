@@ -23,6 +23,7 @@
 .sh-tee{isolation:isolate}
 .sh-tee-tint{position:absolute;inset:0;-webkit-mask:url(/mockups/tee-white.webp) center/contain no-repeat;mask:url(/mockups/tee-white.webp) center/contain no-repeat}
 .sh-tee-shade{position:relative;mix-blend-mode:multiply}
+.sh-tee-folds{position:absolute;inset:0;mix-blend-mode:screen;opacity:.16;pointer-events:none}
 
 /* ---------- Design detail ---------- */
 .sh-detail{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:44px;align-items:start;padding-bottom:28px;border-bottom:1px solid var(--ps-border)}

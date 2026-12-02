@@ -83,14 +83,22 @@ export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZ
 // ---- Mockups: everything about the blank shirt photos lives here ----
 // area: where the design is printed, in % of the mockup. top = from the top edge, width = print width at 100% scale.
 // A design's own placement (admin > design > Placement) scales the width (50-120%) and moves it up/down.
-export const MOCKUP_AREAS:Record<string,{file:string; top:number; width:number}> = {
-  tshirt: {file:'tee', top:28, width:60},
-  hoodie: {file:'hoodie', top:26, width:48},
-  // placeholder drawings in public/mockups until real photos are added (same file names)
-  sweatshirt: {file:'sweatshirt', top:24, width:42},
-  tank_top: {file:'tank', top:30, width:40},
-  sweatpants: {file:'sweatpants', top:24, width:14},
+// Where the artwork sits on each mockup photo (public/mockups/<file>-white.webp, 648x780, garment centered).
+//   center = middle of the print area, % from the top     cx = middle, % from the left
+//   width  = artwork width at 100% scale, % of the photo width
+// The artwork grows and shrinks around the center, so it always stays in the middle of the chest.
+export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; width:number}> = {
+  tshirt: {file:'tee', center:44, cx:50, width:44},
+  tshirt_vneck: {file:'vneck', center:47, cx:50, width:44},   // V-Neck style
+  hoodie: {file:'hoodie', center:43, cx:50, width:40},
+  sweatshirt: {file:'sweatshirt', center:44, cx:50, width:42},  // placeholder drawing until a real photo is added
+  tank_top: {file:'tank', center:46, cx:50, width:42},
+  sweatpants: {file:'sweatpants', center:30, cx:64, width:18},  // left leg (right side of the photo)
 };
+// Mockup key for a product: the V-Neck style has its own photo
+export function mockupKey(productType?:string|null, styleName?:string|null):string {
+  return productType==='tshirt'&&styleName==='V-Neck'?'tshirt_vneck':productType||'tshirt';
+}
 export const MOCKUP_COLORS = [
   {name:'Black', hex:'#171717'}, {name:'White', hex:'#FFFFFF'}, {name:'Navy', hex:'#1F2A44'},
   {name:'Heather Grey', hex:'#9EA3A8'}, {name:'Red', hex:'#C8102E'},
@@ -98,4 +106,4 @@ export const MOCKUP_COLORS = [
 // Real mockup photos in public/mockups, named <file>-<color>.webp (color lower case, spaces as "-").
 // Every other color is the <file>-white.webp photo tinted with the color. To use a real photo for a color, drop it in
 // public/mockups and add its name here, e.g. 'hoodie-black'.
-export const REAL_MOCKUPS = ['tee-black', 'tee-white'];
+export const REAL_MOCKUPS:string[] = [];

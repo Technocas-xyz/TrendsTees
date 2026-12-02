@@ -20,7 +20,9 @@ function brightness(hex:string|null|undefined){
 // (scale 50-120% of the print width, vertical offset in % of the mockup height).
 export function mockStyle(product:string|undefined,scale?:number|null,offset?:number|null):React.CSSProperties{
   const a=MOCKUP_AREAS[product||'tshirt']||MOCKUP_AREAS.tshirt;
-  return {top:(a.top+(offset??0))+'%',width:(a.width*(scale??80)/100)+'%'};
+  const width=a.width*(scale??80)/100;
+  // the artwork box is square: its height is width x 648/780 of the photo height, so half of it is width x 0.415
+  return {top:(a.center-width*0.415+(offset??0))+'%',width:width+'%'};
 }
 const slug=(s?:string|null)=>(s||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 // Blank tee or hoodie in any color with the design printed on it.
@@ -39,9 +41,11 @@ export function ColorTee({hex,colorName,image,darkImage,product='tshirt',scale,o
   const art=(b!==null?b<0.45:black)&&darkImage?darkImage:image;
   const baseUrl='/mockups/'+(real?name:area.file+'-white')+'.webp';
   const cls=real&&black?'black':'white';
-  return <span className={'ps-tee sh-tee '+cls+' '+className} style={product==='hoodie'?({'--cx':'50%'} as React.CSSProperties):undefined}>
+  return <span className={'ps-tee sh-tee '+cls+' '+className} style={{'--cx':area.cx+'%'} as React.CSSProperties}>
     {tinted&&<span className="sh-tee-tint" style={{background:black?'#171717':color||'#D1D5DB',WebkitMaskImage:'url('+baseUrl+')',maskImage:'url('+baseUrl+')'}} aria-hidden="true"/>}
     <img className={'ps-tee-img'+(tinted?' sh-tee-shade':'')} src={baseUrl} alt="" draggable={false}/>
+    {/* dark colors: the photo's folds and shadows lightly brightened on top, so a black shirt is not flat */}
+    {tinted&&(b===null?black:b<0.35)&&<img className="ps-tee-img sh-tee-folds" src={'/mockups/'+area.file+'-shade.webp'} alt="" aria-hidden="true" draggable={false}/>}
     {art?<img className="ps-tee-design" style={mockStyle(product,scale,offset)} src={art} alt={alt}/>:<Shirt className="ps-tee-empty" size={26} strokeWidth={1.4} aria-hidden="true"/>}
   </span>;
 }
