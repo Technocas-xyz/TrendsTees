@@ -243,10 +243,14 @@ class ProductBody(BaseModel):
 class PricingBody(BaseModel):
     base_price: float = Field(ge=0, le=10000)
     surcharges: dict[str, float] = Field(default_factory=dict)
+    # sale: the regular price for S-XL (+ the same size extras), shown crossed out. Empty = no sale.
+    compare_at_base: float | None = Field(default=None, ge=0, le=10000)
 
 
 class VariantBody(BaseModel):
     customer_price: float | None = Field(default=None, ge=0, le=10000)
+    compare_at_price: float | None = Field(default=None, ge=0, le=10000)
+    clear_compare_at: bool = False
     variant_status: str | None = Field(default=None, pattern="^(active|out_of_stock|hidden|archived)$")
 
 
@@ -685,7 +689,7 @@ def register(app):
                     (product_id, product_id))
         products = cur.fetchall()
         cur.execute("""SELECT pv.product_variant_id, pv.product_id, pv.sku, pv.color_name, pv.color_hex, pv.size_code,
-                              pv.customer_price, pv.variant_status,
+                              pv.customer_price, pv.compare_at_price, pv.variant_status,
                               s.quantity_on_hand, s.quantity_reserved, s.reorder_level
                        FROM product_variants pv
                        LEFT JOIN LATERAL (SELECT SUM(quantity_on_hand)::int AS quantity_on_hand,
@@ -728,6 +732,16 @@ def register(app):
                                    production_days_max = %s, updated_at = now() WHERE product_id = %s""",
                             (body.product_name.strip(), body.description, body.material_details, body.care_instructions,
                              body.product_status, body.production_days_min, body.production_days_max, product_id))
+                if body.product_status == "active" and before[0]["product_status"] != "active":
+                    # newly sold product: offer it on every design (same default placement as new designs)
+                    cur.execute("""INSERT INTO design_product_settings (design_id, product_id, print_area_id, is_enabled,
+                                       placement_x_percent, placement_y_percent, scale_percent)
+                                   SELECT d.design_id, %s, pa.print_area_id, true, 50, 0, 80
+                                   FROM designs d
+                                   JOIN LATERAL (SELECT print_area_id FROM product_print_areas
+                                                 WHERE product_id = %s AND is_active ORDER BY print_area_id LIMIT 1) pa ON true
+                                   WHERE d.deleted_at IS NULL
+                                   ON CONFLICT DO NOTHING""", (product_id, product_id))
                 write_audit(cur, request, admin, "product_updated", product_id, "Product " + body.product_name,
                             json_safe({k: v for k, v in before[0].items() if k != "variants"}), body.model_dump(),
                             entity_type="product")
@@ -741,6 +755,9 @@ def register(app):
         admin = require_permission(request, "catalog.manage")
         base = money(body.base_price, "base_price")
         extra = {k.strip().upper(): money(v, "surcharge " + k) for k, v in body.surcharges.items()}
+        compare_base = money(body.compare_at_base, "compare_at_base") if body.compare_at_base else None
+        if compare_base is not None and compare_base <= base:
+            raise HTTPException(status_code=422, detail="The regular (crossed out) price must be higher than the price")
         try:
             with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
                 cur.execute("SELECT product_variant_id, size_code, customer_price FROM product_variants WHERE product_id = %s FOR UPDATE",
@@ -749,10 +766,13 @@ def register(app):
                 if not variants:
                     raise HTTPException(status_code=404, detail="Product has no variants")
                 for v in variants:
-                    price = base + extra.get((v["size_code"] or "").upper(), Decimal("0"))
-                    cur.execute("UPDATE product_variants SET customer_price = %s, updated_at = now() WHERE product_variant_id = %s",
-                                (price, v["product_variant_id"]))
-                write_audit(cur, request, admin, "product_pricing_changed", product_id, f"Base price {base}, surcharges {extra}",
+                    add = extra.get((v["size_code"] or "").upper(), Decimal("0"))
+                    price = base + add
+                    compare = compare_base + add if compare_base is not None else None
+                    cur.execute("""UPDATE product_variants SET customer_price = %s, compare_at_price = %s, updated_at = now()
+                                   WHERE product_variant_id = %s""", (price, compare, v["product_variant_id"]))
+                write_audit(cur, request, admin, "product_pricing_changed", product_id,
+                            f"Base price {base}, surcharges {extra}" + (f", regular price {compare_base}" if compare_base else ""),
                             json_safe({str(v["product_variant_id"]): v["customer_price"] for v in variants}),
                             json_safe({"base_price": base, "surcharges": extra}), entity_type="product")
                 return product_rows(cur, product_id)[0]
@@ -764,18 +784,21 @@ def register(app):
         admin = require_permission(request, "catalog.manage")
         try:
             with get_connection() as conn, conn.transaction(), conn.cursor() as cur:
-                cur.execute("SELECT product_id, customer_price, variant_status FROM product_variants WHERE product_variant_id = %s FOR UPDATE",
+                cur.execute("SELECT product_id, customer_price, compare_at_price, variant_status FROM product_variants WHERE product_variant_id = %s FOR UPDATE",
                             (variant_id,))
                 v = cur.fetchone()
                 if v is None:
                     raise HTTPException(status_code=404, detail="Variant not found")
                 price = money(body.customer_price) if body.customer_price is not None else v["customer_price"]
                 status = body.variant_status or v["variant_status"]
-                cur.execute("""UPDATE product_variants SET customer_price = %s, variant_status = %s, updated_at = now()
-                               WHERE product_variant_id = %s""", (price, status, variant_id))
+                compare = None if body.clear_compare_at else (money(body.compare_at_price) if body.compare_at_price else v["compare_at_price"])
+                if compare is not None and compare <= price:
+                    raise HTTPException(status_code=422, detail="The regular (crossed out) price must be higher than the price")
+                cur.execute("""UPDATE product_variants SET customer_price = %s, compare_at_price = %s, variant_status = %s, updated_at = now()
+                               WHERE product_variant_id = %s""", (price, compare, status, variant_id))
                 write_audit(cur, request, admin, "variant_updated", variant_id, "Variant price/status",
                             json_safe(v), json_safe({"customer_price": price, "variant_status": status}), entity_type="variant")
-                return {"product_variant_id": variant_id, "customer_price": price, "variant_status": status}
+                return {"product_variant_id": variant_id, "customer_price": price, "compare_at_price": compare, "variant_status": status}
         except psycopg.Error as e:
             raise db_error_503(e)
 

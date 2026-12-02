@@ -137,7 +137,7 @@ export function getDesign(code:string) {
 }
 
 // in_stock: false when the variant has inventory rows and none left (print-on-demand variants are always in stock)
-export type ApiVariant = {product_variant_id:number; sku:string; color_name:string; color_hex:string|null; size_code:string; size_name:string; customer_price:string|number; in_stock?:boolean};
+export type ApiVariant = {product_variant_id:number; sku:string; color_name:string; color_hex:string|null; size_code:string; size_name:string; customer_price:string|number; compare_at_price?:string|number|null; in_stock?:boolean};
 
 export function getVariants(productId:number) {
   return get<{product:ApiProduct; variants:ApiVariant[]}>('/products/' + productId + '/variants');
@@ -684,14 +684,14 @@ export const getFeaturedDesigns = () => adm<ApiPickedDesign[]>('GET', '/admin/ca
 export const setFeatured = (code:string, featured:boolean) => adm<{is_featured:boolean}>('POST', '/admin/designs/' + encodeURIComponent(code) + '/featured', {featured});
 
 export type ApiAdminVariant = {product_variant_id:number; sku:string; color_name:string|null; color_hex:string|null; size_code:string|null;
-  customer_price:string|number; variant_status:string; quantity_on_hand:number|null; quantity_reserved:number|null; reorder_level:number|null};
+  customer_price:string|number; compare_at_price:string|number|null; variant_status:string; quantity_on_hand:number|null; quantity_reserved:number|null; reorder_level:number|null};
 export type ApiAdminProduct = {product_id:number; product_code:string; product_type:string; product_name:string; description:string|null;
   material_details:string|null; care_instructions:string|null; product_status:string; production_days_min:number; production_days_max:number; variants:ApiAdminVariant[]};
 export const getAdminProducts = () => adm<{products:ApiAdminProduct[]; low_stock_threshold:number}>('GET', '/admin/catalog/products');
 export const updateProduct = (id:number, b:Omit<ApiAdminProduct,'product_id'|'product_code'|'product_type'|'variants'>) => adm<ApiAdminProduct>('PUT', '/admin/catalog/products/' + id, b);
-export const setProductPricing = (id:number, base_price:number, surcharges:Record<string,number>) => adm<ApiAdminProduct>('POST', '/admin/catalog/products/' + id + '/pricing', {base_price, surcharges});
+export const setProductPricing = (id:number, base_price:number, surcharges:Record<string,number>, compare_at_base:number|null = null) => adm<ApiAdminProduct>('POST', '/admin/catalog/products/' + id + '/pricing', {base_price, surcharges, compare_at_base});
 export const addProductColor = (id:number, b:{color_name:string; color_hex:string; sizes:string[]; price:number}) => adm<ApiAdminProduct>('POST', '/admin/catalog/products/' + id + '/colors', b);
-export const updateVariant = (id:number, b:{customer_price?:number; variant_status?:string}) => adm<{customer_price:number; variant_status:string}>('PUT', '/admin/catalog/variants/' + id, b);
+export const updateVariant = (id:number, b:{customer_price?:number; compare_at_price?:number; clear_compare_at?:boolean; variant_status?:string}) => adm<{customer_price:number; compare_at_price:number|null; variant_status:string}>('PUT', '/admin/catalog/variants/' + id, b);
 export const setVariantStock = (id:number, quantity_on_hand:number, reorder_level:number) => adm<unknown>('PUT', '/admin/catalog/variants/' + id + '/stock', {quantity_on_hand, reorder_level});
 export const clearVariantStock = (id:number) => adm<unknown>('DELETE', '/admin/catalog/variants/' + id + '/stock');
 

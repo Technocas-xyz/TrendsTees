@@ -28,7 +28,7 @@ function useIsMobile(){
 }
 
 // Word used in titles for each product type (?product_type=...)
-const NOUNS:Record<string,string>={hoodie:'Hoodies',sweatshirt:'Sweatshirts',longsleeve:'Long Sleeves'};
+const NOUNS:Record<string,string>={hoodie:'Hoodies',sweatshirt:'Sweatshirts',tanktop:'Tank Tops',sweatpants:'Sweatpants',};
 
 // /designs listing, and /collections/<slug> (same page, filtered by the collection from admin > Collections).
 // categoryImages = banner images in public/categories (read on the server).

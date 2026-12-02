@@ -42,12 +42,12 @@ export const findCollection = (slug:string) => COLLECTIONS.find(c => c.slug === 
 
 // Product types: URL value (/designs?product_type=...) -> label and the API product_type. A type appears in
 // menus and links only while it has at least one active product (GET /products).
-// long_sleeve is not an allowed product_type in the database yet, so Long Sleeves stays "Coming soon".
 export const PRODUCT_TYPES:{slug:string; label:string; api:string}[] = [
   {slug:'tshirt', label:'T-Shirts', api:'tshirt'},
   {slug:'hoodie', label:'Hoodies', api:'hoodie'},
-  {slug:'longsleeve', label:'Long Sleeves', api:'long_sleeve'},
   {slug:'sweatshirt', label:'Sweatshirts', api:'sweatshirt'},
+  {slug:'tanktop', label:'Tank Tops', api:'tank_top'},
+  {slug:'sweatpants', label:'Sweatpants', api:'sweatpants'},
 ];
 export const productTypeHref = (slug:string) => '/designs?product_type=' + slug;
 
@@ -86,6 +86,10 @@ export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZ
 export const MOCKUP_AREAS:Record<string,{file:string; top:number; width:number}> = {
   tshirt: {file:'tee', top:28, width:60},
   hoodie: {file:'hoodie', top:26, width:48},
+  // placeholder drawings in public/mockups until real photos are added (same file names)
+  sweatshirt: {file:'sweatshirt', top:24, width:42},
+  tank_top: {file:'tank', top:30, width:40},
+  sweatpants: {file:'sweatpants', top:24, width:14},
 };
 export const MOCKUP_COLORS = [
   {name:'Black', hex:'#171717'}, {name:'White', hex:'#FFFFFF'}, {name:'Navy', hex:'#1F2A44'},

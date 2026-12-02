@@ -150,6 +150,7 @@ def get_product_variants(product_id: int):
                         pv.size_code,
                         pv.size_name,
                         pv.customer_price,
+                        pv.compare_at_price,
                         COALESCE((
                             SELECT SUM(s.quantity_on_hand - s.quantity_reserved)
                             FROM inventory_stock s
