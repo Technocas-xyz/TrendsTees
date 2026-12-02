@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Check,Heart,Minus,Plus,Ruler,ShoppingCart,Truck} from 'lucide-react';
-import {getDesign,getDesigns,getVariants,toDesign,type ApiDesign,type ApiVariant} from '@/lib/api';
+import {getDesign,getDesigns,getVariants,suitsArt,toDesign,type ApiDesign,type ApiProduct,type ApiVariant} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
 import {ShareButtons} from './ShareButtons';
@@ -96,18 +96,29 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 }
 
 // Right column: product type, color, size, quantity, add to cart. Variants (with stock) come from GET /products/{id}/variants.
-function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:{product_id:number;product_name:string;starting_price:string|number|null}[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
+// Product Type button labels
+const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',sweatshirt:'Sweatshirt',tank_top:'Tank Top',sweatpants:'Sweatpants'};
+
+function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:ApiProduct[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
   const {deliveryDays}=useStore();
   const v=useApi(()=>getVariants(productId),'variants|'+productId);
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
   // one entry per color, in API order
-  const colors=useMemo(()=>variants.filter((x,i)=>variants.findIndex(y=>y.color_name===x.color_name)===i),[variants]);
+  // only colors that suit the artwork (white artwork: no white shirts, black artwork: no black shirts)
+  const colors=useMemo(()=>variants.filter((x,i)=>variants.findIndex(y=>y.color_name===x.color_name)===i)
+    .filter(x=>suitsArt(x.color_hex,d.tone,!!d.darkImage)),[variants,d.tone,d.darkImage]);
   const [color,setColor]=useState(''),[size,setSize]=useState(''),[qty,setQty]=useState(1);
   const [view,setView]=useState<'tee'|'art'>('tee');
   const [busy,setBusy]=useState(false),[added,setAdded]=useState(false),[error,setError]=useState(''),[needSize,setNeedSize]=useState(false);
   // first color that has something in stock
   useEffect(()=>{if(!color&&colors.length){const c=colors.find(c=>variants.some(x=>x.color_name===c.color_name&&x.in_stock!==false))||colors[0];setColor(c.color_name)}},[colors]);
+  // keep the chosen color when switching style/product if that product has it, else the first suitable color
+  useEffect(()=>{if(color&&colors.length&&!colors.some(c=>c.color_name===color))setColor(colors[0].color_name)},[colors]);
   const forColor=variants.filter(x=>x.color_name===color);
+  // Product Type = one button per type (T-Shirt, Hoodie, ...); Style = the products of the chosen type (Classic, Heavyweight, ...)
+  const current=products.find(p=>p.product_id===productId);
+  const types=products.filter((p,i)=>products.findIndex(q=>q.product_type===p.product_type)===i);
+  const styles=products.filter(p=>p.product_type===current?.product_type);
   const bySize=(s:string)=>forColor.find(x=>x.size_code.toUpperCase()===s);
   const variant=size?bySize(size):undefined;
   const sizes=[...SIZES,...forColor.map(x=>x.size_code.toUpperCase()).filter(s=>!SIZES.includes(s))];
@@ -153,7 +164,14 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
 
       {products.length>0&&<div className="sh-opt">
         <span className="sh-opt-label">Product Type</span>
-        <div className="sh-types">{products.map(p=><button key={p.product_id} type="button" className={'sh-type'+(p.product_id===productId?' on':'')} aria-pressed={p.product_id===productId} onClick={()=>{if(p.product_id!==productId)setProductId(String(p.product_id))}}>{p.product_name}</button>)}</div>
+        <div className="sh-types">{types.map(p=>{const on=p.product_type===current?.product_type;
+          return <button key={p.product_id} type="button" className={'sh-type'+(on?' on':'')} aria-pressed={on} onClick={()=>{if(!on)setProductId(String(p.product_id))}}>{TYPE_LABEL[p.product_type]||p.product_name}</button>})}</div>
+      </div>}
+
+      {styles.length>1&&<div className="sh-opt">
+        <span className="sh-opt-label">Style</span>
+        {current?.style_description&&<small className="sh-style-note">{current.style_description}</small>}
+        <div className="sh-types sh-styles">{styles.map(p=><button key={p.product_id} type="button" className={'sh-type'+(p.product_id===productId?' on':'')} aria-pressed={p.product_id===productId} onClick={()=>{if(p.product_id!==productId)setProductId(String(p.product_id))}}>{p.style_name||p.product_name}</button>)}</div>
       </div>}
 
       {v.error?<LoadState error={v.error} retry={v.retry}/>:!v.data?<p className="sh-muted" aria-busy="true">Loading options…</p>:variants.length===0?<p className="sh-note">This product has no sizes available right now.</p>:<>

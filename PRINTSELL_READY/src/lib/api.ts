@@ -7,7 +7,7 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000
 export type ApiInterest = {category_id:number; category_name:string; category_slug:string; description:string|null; cover_url?:string|null; banner_url?:string|null; design_count?:number};
 // cover_url: preview of the niche's newest design (null when it has none)
 export type ApiNiche = {category_name:string; category_slug:string; count?:number; cover_url?:string|null};
-export type ApiProduct = {product_id:number; product_name:string; product_type:string; starting_price:string|number|null; scale_percent?:number|null; offset_y?:number|null};
+export type ApiProduct = {product_id:number; product_name:string; product_type:string; style_name?:string|null; style_description?:string|null; starting_price:string|number|null; scale_percent?:number|null; offset_y?:number|null};
 export type ApiDesign = {
   public_design_code:string; title:string; description?:string|null; preview_url:string|null;
   dark_preview_url?:string|null; scale_percent?:number|null; offset_y?:number|null; // dark shirt artwork + placement on the tee
@@ -17,6 +17,7 @@ export type ApiDesign = {
   colors?:{color_name:string; color_hex:string|null}[]; // list endpoint: colors the design is available in
   products?:ApiProduct[]; // detail endpoint
   tags?:string[]; // detail endpoint
+  art_tone?:'light'|'dark'|'mixed'|'all'; // which shirt colors suit the artwork (see suitsArt)
 };
 
 // Full image URL for a path like "/media/designs/x.jpg" (null if there is no image)
@@ -481,6 +482,7 @@ export type ApiAdminDesign = {
   source_platform:string; source_reference:string|null; background_type:string|null;
   first_published_at:string|null; last_published_at:string|null; created_at:string; updated_at:string;
   preview_url:string|null; artwork_url:string|null; dark_artwork_url:string|null;
+  art_tone?:string|null; art_tone_override?:string|null; // measured artwork tone and the admin's choice
   image:{mime_type:string|null; file_size_bytes:number|null; original_name:string|null};
   uploaded_by:string|null;
   category:{category_id:number|null; name:string|null; parent:{category_id:number; name:string}|null};
@@ -513,6 +515,18 @@ export function bulkDesignStatus(codes:string[], status:string) {
 
 // Converts an API design into the Design type the existing JSX uses.
 // rating / reviews / colors are not in the database, so they are 0 (the UI hides them).
+// Does a shirt color suit the artwork? White artwork disappears on white or light shirts, black artwork on black or navy.
+// A design with its own dark-shirt artwork works on every color.
+export function suitsArt(hex:string|null|undefined, tone?:string|null, hasDarkImage?:boolean):boolean {
+  if (!hex || !tone || tone === 'mixed' || tone === 'all' || hasDarkImage) return true;
+  const n = parseInt(hex.replace('#', ''), 16);
+  if (Number.isNaN(n)) return true;
+  const brightness = (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; // 0 black .. 1 white
+  if (tone === 'light') return brightness < 0.55;
+  if (tone === 'dark') return brightness > 0.2;
+  return true;
+}
+
 export function toDesign(a:ApiDesign):Design {
   const prices = [a.starting_price, ...(a.products || []).map(p => p.starting_price)]
     .filter(x => x !== null && x !== undefined)
@@ -531,7 +545,9 @@ export function toDesign(a:ApiDesign):Design {
     scale: a.scale_percent === null || a.scale_percent === undefined ? null : Number(a.scale_percent),
     offset: a.offset_y === null || a.offset_y === undefined ? null : Number(a.offset_y),
     description: a.description || null,
-    swatches: (a.colors || []).map(c => ({name: c.color_name, hex: c.color_hex})),
+    // only the shirt colors that suit the artwork
+    swatches: (a.colors || []).filter(c => suitsArt(c.color_hex, a.art_tone, !!a.dark_preview_url)).map(c => ({name: c.color_name, hex: c.color_hex})),
+    tone: a.art_tone,
   };
 }
 
@@ -620,6 +636,10 @@ export function uploadDarkImage(code:string, file:File) {
 }
 export function removeDarkImage(code:string) {
   return request<ApiAdminDesign>('DELETE', '/admin/designs/' + encodeURIComponent(code) + '/dark-image', undefined, true);
+}
+// Shirt colors for a design: null = automatic (from the artwork), 'light' / 'dark' / 'all'
+export function setArtTone(code:string, override:string|null) {
+  return request<{ok:boolean}>('PUT', '/admin/designs/' + encodeURIComponent(code) + '/art-tone', {override}, true);
 }
 export function setPlacement(code:string, productId:number, scale_percent:number, offset_y:number) {
   return request<ApiAdminDesign>('PUT', '/admin/designs/' + encodeURIComponent(code) + '/products/' + productId + '/placement', {scale_percent, offset_y}, true);

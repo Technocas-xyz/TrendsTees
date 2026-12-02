@@ -103,7 +103,9 @@ def get_products():
                         product_code,
                         product_name,
                         product_type,
-                        product_status
+                        product_status,
+                        style_name,
+                        style_description
                     FROM products
                     WHERE product_status = 'active'
                     ORDER BY product_id
@@ -399,7 +401,9 @@ base AS (
         ) AS rating_avg,
         (
             SELECT COUNT(*) FROM reviews r WHERE r.design_id = d.design_id AND r.status = 'approved'
-        ) AS rating_count
+        ) AS rating_count,
+        -- light / dark / mixed: the card hides shirt colors the artwork would disappear on
+        COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
     LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
@@ -817,6 +821,13 @@ def get_design(public_design_code: uuid.UUID):
                 if design is None:
                     raise HTTPException(status_code=404, detail="Design not found")
 
+                # Artwork tone (light / dark / mixed): measured on the first view after a new image, admin can override
+                import design_colors
+                design_colors.refresh_tones(cursor, design["design_id"])
+                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone FROM designs "
+                               "WHERE design_id = %s", (design["design_id"],))
+                design["art_tone"] = cursor.fetchone()["art_tone"]
+
                 # Step 2: products enabled for this design, with the cheapest active variant price
                 cursor.execute(
                     """
@@ -824,6 +835,8 @@ def get_design(public_design_code: uuid.UUID):
                         p.product_id,
                         p.product_name,
                         p.product_type,
+                        p.style_name,
+                        p.style_description,
                         dps.mockup_file_id,
                         dps.scale_percent,
                         dps.placement_y_percent AS offset_y,
@@ -836,8 +849,9 @@ def get_design(public_design_code: uuid.UUID):
                     WHERE dps.design_id = %s
                       AND dps.is_enabled = true
                       AND p.product_status = 'active'
-                    GROUP BY p.product_id, p.product_name, p.product_type, dps.mockup_file_id, dps.scale_percent, dps.placement_y_percent
-                    ORDER BY p.product_id
+                    GROUP BY p.product_id, p.product_name, p.product_type, p.style_name, p.style_description,
+                             p.style_order, dps.mockup_file_id, dps.scale_percent, dps.placement_y_percent
+                    ORDER BY p.product_type = 'tshirt' DESC, min(p.product_id) OVER (PARTITION BY p.product_type), p.style_order, p.product_id
                     """,
                     (design["design_id"],),
                 )
@@ -5912,6 +5926,7 @@ def build_admin_design(cursor, code):
             d.background_type, d.primary_color_hex, d.rights_status, d.design_status,
             d.source_platform, d.source_reference, d.fingerprint_method, d.fingerprint_value,
             d.first_published_at, d.last_published_at, d.created_at, d.updated_at,
+            d.art_tone, d.art_tone_override,
             c.category_id, c.category_name, pc.category_id AS parent_id, pc.category_name AS parent_name,
             pf.storage_key AS preview_key, df.storage_key AS dark_key,
             af.storage_key AS artwork_key, af.mime_type, af.file_size_bytes, af.original_name,
@@ -6677,3 +6692,7 @@ admin_catalog.register(app)
 # Wishlist in the account, address book, /find directory and sitemap data (customer_extras.py)
 import customer_extras  # noqa: E402
 customer_extras.register(app)
+
+# Artwork tone (which shirt colors suit each design) and the admin override (design_colors.py)
+import design_colors  # noqa: E402
+design_colors.register(app)

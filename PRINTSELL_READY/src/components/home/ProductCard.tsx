@@ -27,7 +27,8 @@ type Tee='black'|'white';
 function pickTees(design:Design,index:number):{main:Tee;alt:Tee|null}{
   const names=(design.swatches||[]).map(s=>s.name.trim().toLowerCase());
   const black=names.includes('black'),white=names.includes('white');
-  const byIndex:Tee=index%2===1?'white':'black';
+  // white artwork only on black, black artwork only on white
+  const byIndex:Tee=design.tone==='light'&&!design.darkImage?'black':design.tone==='dark'?'white':index%2===1?'white':'black';
   if(black&&white)return {main:byIndex,alt:byIndex==='black'?'white':'black'};
   if(black)return {main:'black',alt:null};
   if(white)return {main:'white',alt:null};
