@@ -11,7 +11,7 @@ export const SORTS:[string,string][]=[['Featured',''],['Best Selling','popular']
 const MAX_VALUES=20;
 
 export type ListingQuery={
-  category:string; niche:string; search:string; product:string; sort:string; page:number;
+  category:string; niche:string; search:string; product:string; sort:string; page:number; sale:boolean;
   priceMin:string; priceMax:string; sizes:string[]; colors:string[];
 };
 
@@ -40,6 +40,8 @@ export function readQuery(q:Params):ListingQuery{
     // ?product_type=tshirt|hoodie|sweatshirt|tanktop|sweatpants; the older ?product= links still work
     product:(q.get('product_type')||q.get('product')||'').trim().toLowerCase(),
     sort:SORTS.some(s=>s[1]===sort)?sort:'',
+    // ?sale=1: designs on a product with a sale price (Sale in the menu)
+    sale:q.get('sale')==='1'||q.get('sale')==='true',
     page:Math.max(1,parseInt(q.get('page')||'1',10)||1),
     priceMin:price(q.get('price_min')),
     priceMax:price(q.get('price_max')),
@@ -53,7 +55,7 @@ export function readQuery(q:Params):ListingQuery{
 export function apiFilters(x:ListingQuery,collection?:Collection|null,tag?:string|null):DesignParams{
   const productType=PRODUCT_TYPES.find(t=>t.slug===x.product)?.api||x.product;
   // the collection's words / interest / hand-picked designs are applied by the API (?collection=<slug>)
-  return {categorySlug:x.niche||x.category,search:x.search,productType,priceMin:x.priceMin,priceMax:x.priceMax,sizes:x.sizes,colors:x.colors,collection:collection?.slug,tag:tag||undefined};
+  return {categorySlug:x.niche||x.category,search:x.search,productType,priceMin:x.priceMin,priceMax:x.priceMax,sizes:x.sizes,colors:x.colors,collection:collection?.slug,tag:tag||undefined,onSale:x.sale||undefined};
 }
 
 // Number of sidebar filters in use (badge on the mobile "Filters" button)

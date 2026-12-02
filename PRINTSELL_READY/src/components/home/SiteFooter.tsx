@@ -32,7 +32,7 @@ export function SiteFooter(){
   const types=useProductTypes()||[];
   const hoodies=types.find(t=>t.slug==='hoodie');
   const columns:{title:string;links:[string,string][]}[]=[
-    {title:'Shop',links:[['All Products','/designs'],['Graphic Tees','/designs'],...(hoodies?[[hoodies.label,productTypeHref(hoodies.slug)] as [string,string]]:[]),['New Arrivals','/designs?sort=newest'],['Bestsellers','/designs?sort=popular'],['Sale','/designs?sort=price_asc']]},
+    {title:'Shop',links:[['All Products','/designs'],['Graphic Tees','/designs'],...(hoodies?[[hoodies.label,productTypeHref(hoodies.slug)] as [string,string]]:[]),['New Arrivals','/designs?sort=newest'],['Bestsellers','/designs?sort=popular'],['Sale','/designs?sale=1']]},
     {title:'Explore',links:[['Browse A–Z','/find'],['Collections','/#collections'],['Trending','/designs?sort=popular'],['About '+STORE_NAME,'/about']]},
     {title:'Help',links:[['FAQs','/faq'],['Shipping & Delivery','/shipping'],['Returns & Exchanges','/returns'],['Order Tracking','/track-order'],['Contact Us','/contact']]},
     {title:'Account',links:[['Sign In','/login'],['Create Account','/signup'],['Wishlist','/wishlist'],['Your Orders','/account/orders']]},

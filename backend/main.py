@@ -364,18 +364,20 @@ base AS (
         CASE WHEN df.storage_key IS NULL THEN NULL
              ELSE '/media/' || df.storage_key END AS dark_preview_url,
         (
-            -- placement on the T-Shirt (cards show a tee)
+            -- placement on the card's product: the chosen product type, else the T-Shirt
             SELECT dps.scale_percent FROM design_product_settings dps
             JOIN products pp ON pp.product_id = dps.product_id
-            WHERE dps.design_id = d.design_id AND dps.is_enabled AND pp.product_type::text = 'tshirt' LIMIT 1
+            WHERE dps.design_id = d.design_id AND dps.is_enabled
+              AND pp.product_type::text = lower(COALESCE(%(product_type)s::text, 'tshirt')) LIMIT 1
         ) AS scale_percent,
         (
             SELECT dps.placement_y_percent FROM design_product_settings dps
             JOIN products pp ON pp.product_id = dps.product_id
-            WHERE dps.design_id = d.design_id AND dps.is_enabled AND pp.product_type::text = 'tshirt' LIMIT 1
+            WHERE dps.design_id = d.design_id AND dps.is_enabled
+              AND pp.product_type::text = lower(COALESCE(%(product_type)s::text, 'tshirt')) LIMIT 1
         ) AS offset_y,
         (
-            -- cheapest active variant of an active, enabled product
+            -- cheapest active variant of an active, enabled product (of the chosen product type)
             SELECT MIN(pv.customer_price)
             FROM design_product_settings dps
             JOIN products p ON p.product_id = dps.product_id
@@ -384,6 +386,7 @@ base AS (
               AND dps.is_enabled = true
               AND p.product_status = 'active'
               AND pv.variant_status = 'active'
+              AND (%(product_type)s::text IS NULL OR lower(p.product_type::text) = lower(%(product_type)s))
         ) AS starting_price,
         (
             -- number of order items for this design
@@ -426,6 +429,14 @@ base AS (
             WHERE dt4.design_id = d.design_id AND lower(t4.tag_name) = lower(%(tag)s)))
       -- featured=true: Editor's Picks only
       AND (NOT %(featured)s OR d.is_featured)
+      -- on_sale=true: available on a product with a sale price (regular price set above the price)
+      AND (NOT %(on_sale)s OR EXISTS (
+            SELECT 1 FROM design_product_settings dps6
+            JOIN products p6 ON p6.product_id = dps6.product_id
+            JOIN product_variants pv6 ON pv6.product_id = p6.product_id
+            WHERE dps6.design_id = d.design_id AND dps6.is_enabled
+              AND p6.product_status = 'active' AND pv6.variant_status = 'active'
+              AND pv6.compare_at_price > pv6.customer_price))
       -- collection: picked by hand, or matching its words and/or interest (collections table, admin > Collections)
       AND (%(collection)s::text IS NULL OR EXISTS (
             SELECT 1 FROM collections col
@@ -524,11 +535,12 @@ def parse_terms(raw: str | None) -> list[str] | None:
 
 
 def design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms=None,
-                         collection=None, featured=False, tag=None) -> dict:
+                         collection=None, featured=False, tag=None, on_sale=False) -> dict:
     """Named parameters for DESIGNS_BASE_SQL + DESIGNS_FILTER_SQL. Empty strings mean "no filter"."""
     return {
         "collection": collection or None,
         "featured": bool(featured),
+        "on_sale": bool(on_sale),
         "tag": (tag or "").strip() or None,
         # relevance sort: title starting with / containing the search words
         "search_prefix": f"{search}%" if search else None,
@@ -560,12 +572,13 @@ def get_designs(
     collection: str | None = Query(default=None, max_length=140, description='Collection slug (admin > Collections)'),
     featured: bool = False,
     tag: str | None = Query(default=None, max_length=40),
+    on_sale: bool = False,
     sort: Literal["newest", "price_asc", "price_desc", "popular", "relevance"] = "newest",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
     # The same filter values are used by the list query and the total query
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag, on_sale)
 
     try:
         with get_connection() as conn:
@@ -651,10 +664,11 @@ def get_design_facets(
     collection: str | None = Query(default=None, max_length=140),
     featured: bool = False,
     tag: str | None = Query(default=None, max_length=40),
+    on_sale: bool = False,
 ):
     # Counts for the listing sidebar. Same filters as GET /designs; each facet ignores its own
     # filter and applies all the others, so choosing "M" still shows the counts of the other sizes.
-    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag)
+    params = design_filter_params(category_slug, search, price_min, price_max, product_type, min_orders, sizes, colors, terms, collection, featured, tag, on_sale)
 
     def without(*keys):
         return {**params, **{k: None for k in keys}}

@@ -85,10 +85,10 @@ export function getNiches(slug:string) {
 
 // minOrders: only designs ordered at least this many times (used for Bestsellers)
 // sizes / colors: designs available in ANY of these size codes / color names (sent comma separated)
-export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; collection?:string; featured?:boolean; tag?:string; limit?:number; offset?:number};
+export type DesignParams = {categorySlug?:string; search?:string; priceMin?:string; priceMax?:string; productType?:string; sort?:string; minOrders?:number; sizes?:string[]; colors?:string[]; terms?:string[]; collection?:string; featured?:boolean; tag?:string; onSale?:boolean; limit?:number; offset?:number};
 
 // Query string for the filters shared by GET /designs and GET /designs/facets
-function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms, collection, featured, tag}:DesignParams) {
+function designFilterQuery({categorySlug, search, priceMin, priceMax, productType, minOrders, sizes, colors, terms, collection, featured, tag, onSale}:DesignParams) {
   const q = new URLSearchParams();
   if (minOrders) q.set('min_orders', String(minOrders));
   if (categorySlug) q.set('category_slug', categorySlug);
@@ -102,6 +102,7 @@ function designFilterQuery({categorySlug, search, priceMin, priceMax, productTyp
   if (collection) q.set('collection', collection);
   if (featured) q.set('featured', 'true');
   if (tag) q.set('tag', tag);
+  if (onSale) q.set('on_sale', 'true');
   return q;
 }
 

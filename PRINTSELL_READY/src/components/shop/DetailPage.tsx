@@ -33,7 +33,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
   const sizeChart=useSiteStore().sizeChart; // admin > Content > Size guide
   const d=useMemo(()=>toDesign(api),[api]);
   const products=api.products||[];
-  const [productId,setProductId]=useState(()=>String((products.find(p=>String(p.product_id)===initialProductId)||products[0])?.product_id||''));
+  const [productId,setProductId]=useState(()=>String((products.find(p=>String(p.product_id)===initialProductId||p.product_type===initialProductId)||products[0])?.product_id||''));
   const product=products.find(p=>String(p.product_id)===productId)||null;
   const wished=wishlist.includes(d.id);
   const [tab,setTab]=useState<'description'|'size'|'shipping'>('description');
