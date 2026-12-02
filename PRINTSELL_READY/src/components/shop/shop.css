@@ -54,6 +54,9 @@
 .sh-type{height:42px;padding:0 18px;border:1.5px solid var(--ps-border);border-radius:9px;background:#fff;font:inherit;font-size:14px;font-weight:700;color:var(--ps-text);cursor:pointer}
 .sh-type:hover{border-color:#C4B5FD}
 .sh-type.on{border-color:var(--ps-purple);color:var(--ps-purple);box-shadow:0 0 0 3px rgba(109,40,217,.12)}
+.sh-styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sh-styles .sh-type{padding:0 8px;font-size:13px}
+.sh-style-note{display:block;margin:-4px 0 8px;font-size:12.5px;color:var(--ps-muted,#6B7280)}
 .sh-colors{display:flex;flex-wrap:wrap;gap:12px}
 .sh-color{width:34px;height:34px;padding:0;border-radius:50%;border:1px solid rgba(17,24,39,.2);cursor:pointer}
 .sh-color.on{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ps-purple)}

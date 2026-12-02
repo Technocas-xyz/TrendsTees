@@ -8,7 +8,7 @@ import {ArrowLeft,ChevronLeft,ChevronRight,Plus,Pencil,Search,Upload,X} from 'lu
 import {
   imageUrl,
   getAdminCategories,getActiveProducts,getAdminDesigns,getAdminDesign,createDesign,updateDesign,
-  replaceDesignImage,setDesignStatus,bulkDesignStatus,checkArtwork,uploadDarkImage,removeDarkImage,setPlacement,
+  replaceDesignImage,setDesignStatus,bulkDesignStatus,checkArtwork,uploadDarkImage,removeDarkImage,setArtTone,setPlacement,
   type ApiMe,type ApiAdminCategory,type ApiAdminDesign,type ApiAdminDesignRow,
 } from '@/lib/api';
 import {ColorTee} from './shop/ShopBits';
@@ -355,6 +355,16 @@ function EditForm({first,categories,manage}:{first:ApiAdminDesign;categories:Api
         {manage&&<><input ref={darkInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>{darkUpload(e.target.files?.[0]);e.target.value=''}}/>
           <div className="adm-rowactions" style={{marginTop:12}}><button type="button" className="adm-light" disabled={!!busy} onClick={()=>darkInput.current?.click()}>{busy==='dark'?'Uploading…':design.dark_artwork_url?'Replace dark version':'Upload dark version'}</button>
           {design.dark_artwork_url&&<button type="button" className="adm-light" disabled={!!busy} onClick={()=>run('dark',()=>removeDarkImage(code),'Dark shirt version removed.')}>Remove</button>}</div></>}
+      </section>
+      <section className="adm-panel"><h2>Shirt colors</h2>
+        <p className="adm-muted" style={{marginTop:0}}>Automatic: white artwork is not offered on white or light shirts, black artwork not on black or navy. Measured: <b>{design.art_tone||'not yet'}</b></p>
+        <select className="adm-select" disabled={!manage||!!busy} value={design.art_tone_override||''} aria-label="Shirt colors"
+          onChange={e=>{const v=e.target.value||null;run('tone',()=>setArtTone(code,v).then(()=>({...design,art_tone_override:v})),'Shirt colors saved.')}}>
+          <option value="">Automatic (from the artwork)</option>
+          <option value="light">Light artwork: dark shirts only</option>
+          <option value="dark">Dark artwork: light shirts only</option>
+          <option value="all">Every color</option>
+        </select>
       </section>
       <PlacementEditor design={design} manage={manage} onChange={setDesign}/>
       {manage&&moves.length>0&&<section className="adm-panel"><h2>Status</h2><div className="adm-rowactions">{moves.map(m=><button key={m} type="button" className={m==='published'?'adm-purple':'adm-light'} disabled={!!busy} onClick={()=>move(m)}>{MOVE_LABEL[m]}</button>)}</div></section>}

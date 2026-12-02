@@ -142,7 +142,7 @@
 .ps-tee.black{aspect-ratio:353/390}
 .ps-tee.white{aspect-ratio:324/390;--cx:52%}
 .ps-tee-img{display:block;width:100%;height:100%;object-fit:contain;user-select:none}
-.ps-tee-design{position:absolute;top:28%;left:var(--cx);width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:top center}
+.ps-tee-design{position:absolute;top:28%;left:var(--cx);width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:center}
 /* second color (hover): the other blank tee, stacked on the first and faded in */
 .ps-tee.alt{position:absolute;top:5%;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .25s ease}
 .ps-tee.main{transition:opacity .25s ease}

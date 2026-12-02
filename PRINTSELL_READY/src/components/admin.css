@@ -140,7 +140,7 @@
 .adm-itemcell small{color:#7a8399;font-size:12px}
 .adm-tee{position:relative;display:block;height:46px;aspect-ratio:353/390;flex:none}
 .adm-tee-img{display:block;width:100%;height:100%;object-fit:contain}
-.adm-tee-art{position:absolute;top:28%;left:50%;width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:top center}
+.adm-tee-art{position:absolute;top:28%;left:50%;width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:center}
 .adm-top{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .adm-top li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #f0f2f7}
 .adm-top li:last-child{border-bottom:0}

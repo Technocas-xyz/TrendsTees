@@ -32,7 +32,7 @@
 .acc-tee.sm{height:78px}
 .acc-tee.lg{height:100%}
 .acc-tee-img{display:block;width:100%;height:100%;object-fit:contain}
-.acc-tee-art{position:absolute;top:28%;left:50%;width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:top center}
+.acc-tee-art{position:absolute;top:28%;left:50%;width:48%;aspect-ratio:1;transform:translateX(-50%);object-fit:contain;object-position:center}
 .acc-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 8px}
 .acc-stats>div{display:flex;gap:16px;align-items:center;padding:18px 22px;background:#f4f2fb;border-radius:12px}
 .acc-stats svg{color:var(--acc-purple);flex:none}

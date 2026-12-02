@@ -1,5 +1,7 @@
 // swatches: the colors the design is available in (from GET /designs). `colors` is an old count field kept for older pages.
-export type Design = {id:string; name:string; price:number; rating:number; reviews:number; category:string; colors:number; image?:string|null; darkImage?:string|null; scale?:number|null; offset?:number|null; description?:string|null; swatches?:{name:string;hex:string|null}[];};
+export type Design = {id:string; name:string; price:number; rating:number; reviews:number; category:string; colors:number; image?:string|null; darkImage?:string|null; scale?:number|null; offset?:number|null; description?:string|null; swatches?:{name:string;hex:string|null}[]; tone?:ArtTone;};
+// light = mostly white artwork, dark = mostly black artwork, mixed = colorful (backend: design_colors.py)
+export type ArtTone='light'|'dark'|'mixed'|'all';
 export const designs:Design[]=[
 {id:'1',name:'Dog Mom',price:16.99,rating:4.7,reviews:128,category:'Dogs',colors:5},
 {id:'2',name:'Stay Pawsitive',price:16.99,rating:4.8,reviews:96,category:'Dogs',colors:4},
