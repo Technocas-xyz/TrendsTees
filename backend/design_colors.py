@@ -32,10 +32,13 @@ def measure_tone(path):
             light += 1
         elif brightness < 60:
             dark += 1
-    if light / len(pixels) > 0.6:
-        return "light"
-    if dark / len(pixels) > 0.6:
+    light, dark = light / len(pixels), dark / len(pixels)
+    # 30% or more black (black text, black line art): hide black / navy shirts, the black would disappear.
+    # Mostly white with little black: hide white / light shirts.
+    if dark >= 0.3:
         return "dark"
+    if light >= 0.4 and dark < 0.15:
+        return "light"
     return "mixed"
 
 
