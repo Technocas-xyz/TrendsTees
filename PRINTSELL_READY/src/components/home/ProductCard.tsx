@@ -19,28 +19,45 @@ function Stars({rating}:{rating:Rating}){
   </div>;
 }
 
-type Tee='black'|'white';
-// Which blank tee to show, and which one to fade to on hover. Only black and white mockups exist.
-// - available in both: alternate by `index` (even = black), hover shows the other one
-// - available in one of them: that one, no hover swap
-// - colors unknown, or neither black nor white: alternate by index, no hover swap
+type Tee={name:string;hex:string|null};
+const BLACK:Tee={name:'Black',hex:'#000000'},WHITE:Tee={name:'White',hex:'#FFFFFF'};
+
+// "#rrggbb" -> [r,g,b] 0..1, or null
+function rgb(hex?:string|null){
+  const n=parseInt((hex||'').replace('#',''),16);
+  return hex&&!Number.isNaN(n)?[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]:null;
+}
+// How well a shirt color makes the artwork stand out: difference in brightness + difference in color
+function standOut(shirt:number[],art:number[]){
+  const light=(c:number[])=>0.299*c[0]+0.587*c[1]+0.114*c[2];
+  return Math.abs(light(shirt)-light(art))*1.5+Math.hypot(shirt[0]-art[0],shirt[1]-art[1],shirt[2]-art[2]);
+}
+// Same number for the same design, so a design keeps its card color between visits
+function hashOf(text:string){let h=0;for(const ch of text)h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h)}
+
+// Which shirt color the card shows, and which one it fades to on hover (like TeePublic, cards use many colors)
+// - the design's colors (already only the ones that suit the artwork) are ranked by how much the artwork stands out
+// - one of the best 6 is picked per design, so neighbouring cards get different colors
+// - without color data: black or white (white artwork on black, black artwork on white)
 function pickTees(design:Design,index:number):{main:Tee;alt:Tee|null}{
-  const names=(design.swatches||[]).map(s=>s.name.trim().toLowerCase());
-  const black=names.includes('black'),white=names.includes('white');
-  // white artwork only on black, black artwork only on white
-  const byIndex:Tee=design.tone==='light'&&!design.darkImage?'black':design.tone==='dark'?'white':index%2===1?'white':'black';
-  if(black&&white)return {main:byIndex,alt:byIndex==='black'?'white':'black'};
-  if(black)return {main:'black',alt:null};
-  if(white)return {main:'white',alt:null};
+  const art=rgb(design.artColor);
+  const options=(design.swatches||[]).filter(s=>rgb(s.hex));
+  if(art&&options.length>1){
+    const ranked=[...options].sort((x,y)=>standOut(rgb(y.hex)!,art)-standOut(rgb(x.hex)!,art)).slice(0,6);
+    const i=hashOf(design.id)%ranked.length;
+    return {main:ranked[i],alt:ranked[(i+1)%ranked.length]};
+  }
+  if(options.length===1)return {main:options[0],alt:null};
+  const byIndex=design.tone==='light'&&!design.darkImage?BLACK:design.tone==='dark'?WHITE:index%2===1?WHITE:BLACK;
   return {main:byIndex,alt:null};
 }
 
-// Blank tee (or another product) with the design printed in the middle of the chest
+// Blank tee (or another product) in the chosen color with the design printed in the middle of the chest
 // layer: 'main' fades out and 'alt' (the second color) fades in on hover; the alt copy is hidden from screen readers
 // product: another product type (hoodie, tank_top, ...) shows the design on that product's mockup instead
 function TeeMockup({tee,design,layer,product}:{tee:Tee;design:Design;layer?:'main'|'alt';product?:string}){
   return <span aria-hidden={layer==='alt'||undefined} style={{display:'contents'}}>
-    <ColorTee product={product} colorName={tee==='black'?'Black':'White'} image={design.image} darkImage={design.darkImage} scale={design.scale} offset={design.offset} alt={layer==='alt'?'':design.name} className={layer||''}/>
+    <ColorTee product={product} hex={tee.hex} colorName={tee.name} image={design.image} darkImage={design.darkImage} scale={design.scale} offset={design.offset} alt={layer==='alt'?'':design.name+' on a '+tee.name+' shirt'} className={layer||''}/>
   </span>;
 }
 
@@ -57,8 +74,12 @@ function ColorDots({swatches}:{swatches:{name:string;hex:string|null}[]}){
 
 // product: API product type the card shows (listing filtered by product type); the link opens the design on that product
 export function ProductCard({design,index=0,rating,badge,wished,onWish,product}:{design:Design;index?:number;rating?:Rating|null;badge?:'New'|'Bestseller';wished:boolean;onWish:(id:string)=>void;product?:string}){
-  const href='/designs/'+encodeURIComponent(design.id)+(product&&product!=='tshirt'?'?product='+encodeURIComponent(product):'');
   const {main,alt}=pickTees(design,index);
+  // the design page opens on the same product and shirt color as the card
+  const q=new URLSearchParams();
+  if(product&&product!=='tshirt')q.set('product',product);
+  q.set('color',main.name);
+  const href='/designs/'+encodeURIComponent(design.id)+'?'+q.toString();
   // Approved reviews from GET /designs (rating_avg / rating_count), unless a rating is passed in
   if(rating===undefined&&design.reviews>0)rating={average:design.rating,count:design.reviews};
   return <article className={'ps-card'+(alt?' has-alt':'')}>

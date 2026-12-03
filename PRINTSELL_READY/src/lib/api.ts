@@ -18,6 +18,7 @@ export type ApiDesign = {
   products?:ApiProduct[]; // detail endpoint
   tags?:string[]; // detail endpoint
   art_tone?:'light'|'dark'|'mixed'|'all'; // which shirt colors suit the artwork (see suitsArt)
+  art_color?:string|null; // average artwork color: the card picks a shirt color that stands out
 };
 
 // Full image URL for a path like "/media/designs/x.jpg" (null if there is no image)
@@ -523,7 +524,7 @@ export function suitsArt(hex:string|null|undefined, tone?:string|null, hasDarkIm
   if (Number.isNaN(n)) return true;
   const brightness = (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; // 0 black .. 1 white
   if (tone === 'light') return brightness < 0.55;
-  if (tone === 'dark') return brightness > 0.2;
+  if (tone === 'dark') return brightness > 0.3;   // black, navy, charcoal, maroon are too dark
   return true;
 }
 
@@ -548,6 +549,7 @@ export function toDesign(a:ApiDesign):Design {
     // only the shirt colors that suit the artwork
     swatches: (a.colors || []).filter(c => suitsArt(c.color_hex, a.art_tone, !!a.dark_preview_url)).map(c => ({name: c.color_name, hex: c.color_hex})),
     tone: a.art_tone,
+    artColor: a.art_color,
   };
 }
 

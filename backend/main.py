@@ -403,7 +403,8 @@ base AS (
             SELECT COUNT(*) FROM reviews r WHERE r.design_id = d.design_id AND r.status = 'approved'
         ) AS rating_count,
         -- light / dark / mixed: the card hides shirt colors the artwork would disappear on
-        COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone
+        COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone,
+        d.art_color   -- average color of the artwork: the card picks a shirt color that stands out
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
     LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
@@ -824,9 +825,10 @@ def get_design(public_design_code: uuid.UUID):
                 # Artwork tone (light / dark / mixed): measured on the first view after a new image, admin can override
                 import design_colors
                 design_colors.refresh_tones(cursor, design["design_id"])
-                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone FROM designs "
+                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone, art_color FROM designs "
                                "WHERE design_id = %s", (design["design_id"],))
-                design["art_tone"] = cursor.fetchone()["art_tone"]
+                tone_row = cursor.fetchone()
+                design["art_tone"], design["art_color"] = tone_row["art_tone"], tone_row["art_color"]
 
                 # Step 2: products enabled for this design, with the cheapest active variant price
                 cursor.execute(

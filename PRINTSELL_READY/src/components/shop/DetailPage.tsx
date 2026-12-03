@@ -111,7 +111,11 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   const [view,setView]=useState<'tee'|'art'>('tee');
   const [busy,setBusy]=useState(false),[added,setAdded]=useState(false),[error,setError]=useState(''),[needSize,setNeedSize]=useState(false);
   // first color that has something in stock
-  useEffect(()=>{if(!color&&colors.length){const c=colors.find(c=>variants.some(x=>x.color_name===c.color_name&&x.in_stock!==false))||colors[0];setColor(c.color_name)}},[colors]);
+  // first color: the one in the link (?color=, the card's shirt color), else the first in stock
+  useEffect(()=>{if(!color&&colors.length){
+    const wanted=new URLSearchParams(window.location.search).get('color');
+    const c=colors.find(c=>c.color_name===wanted)||colors.find(c=>variants.some(x=>x.color_name===c.color_name&&x.in_stock!==false))||colors[0];
+    setColor(c.color_name)}},[colors]);
   // keep the chosen color when switching style/product if that product has it, else the first suitable color
   useEffect(()=>{if(color&&colors.length&&!colors.some(c=>c.color_name===color))setColor(colors[0].color_name)},[colors]);
   const forColor=variants.filter(x=>x.color_name===color);

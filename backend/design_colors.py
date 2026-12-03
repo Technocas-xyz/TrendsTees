@@ -18,13 +18,21 @@ import main as m
 
 
 def measure_tone(path):
-    # Look at the visible (non-transparent) pixels of a small copy of the image
+    # Returns (tone, main color "#rrggbb") from the visible (non-transparent) pixels of a small copy
+    # of the image. The main color is the average color; the shop picks a card shirt color that
+    # stands out from it.
     with Image.open(path) as im:
         im = im.convert("RGBA")
         im.thumbnail((200, 200))
         pixels = [p for p in getattr(im, "get_flattened_data", im.getdata)() if p[3] > 128]
     if not pixels:
-        return "mixed"
+        return "mixed", None
+    n = len(pixels)
+    main = "#%02x%02x%02x" % tuple(round(sum(p[i] for p in pixels) / n) for i in range(3))
+    return tone_of(pixels), main
+
+
+def tone_of(pixels):
     light = dark = 0
     for r, g, b, _ in pixels:
         brightness = 0.299 * r + 0.587 * g + 0.114 * b   # 0 = black, 255 = white
@@ -53,12 +61,12 @@ def refresh_tones(cursor, design_id=None):
     for row in cursor.fetchall():
         path = os.path.join(m.MEDIA_DIR, row["storage_key"])
         try:
-            tone = measure_tone(path)
+            tone, main = measure_tone(path)
         except Exception as e:   # missing or unreadable file: show every color
             print("ART TONE:", row["design_id"], repr(e))
-            tone = "mixed"
-        cursor.execute("UPDATE designs SET art_tone = %s, art_tone_file_id = %s WHERE design_id = %s",
-                       (tone, row["preview_file_id"], row["design_id"]))
+            tone, main = "mixed", None
+        cursor.execute("UPDATE designs SET art_tone = %s, art_color = %s, art_tone_file_id = %s WHERE design_id = %s",
+                       (tone, main, row["preview_file_id"], row["design_id"]))
 
 
 # ---------------------------------------------------------------------------------------------
