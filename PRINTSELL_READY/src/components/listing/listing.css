@@ -215,3 +215,8 @@ a.pl-pagelink:hover{border-color:var(--ps-purple);color:var(--ps-purple)}
 @media(min-width:768px){.pl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1150px){.pl-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:1400px){.pl-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* Banner image with its own text (public/categories/<slug>.webp) */
+.pl-hero-plain{margin:18px 0 22px;border-radius:16px;overflow:hidden;box-shadow:var(--ps-shadow-lg,0 10px 30px rgba(0,0,0,.15));background:#2A1263;line-height:0}
+.pl-hero-plain img{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:cover}
+@media(max-width:640px){.pl-hero-plain{margin:12px 0 16px;border-radius:12px}}

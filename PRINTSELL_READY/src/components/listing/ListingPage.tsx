@@ -92,7 +92,9 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
     :pageText?pageText[2]
     :interest?.description||(typeNoun?'Original graphic '+typeNoun.toLowerCase()+', designed in-house by the PrintSteez team and printed just for you.':'Original graphic tees, designed in-house by the PrintSteez team and printed just for you.');
   // The banner image is only a background (the text is code), so it fits any title: search, hoodies, ...
-  const slug=(query.category||'all').toLowerCase();
+  // no interest chosen: the product's banner (product-hoodie.webp, product-tshirt.webp; all tees = T-Shirts banner)
+  const ptype=(query.product||'').toLowerCase().replace(/s$/,'').replace('t-shirt','tshirt');
+  const slug=(query.category||(ptype&&ptype!=='tshirt'?'product-'+ptype:'product-tshirt')).toLowerCase();
   // banner uploaded in admin first, then public/categories/<slug>.webp
   const heroImage=pageText?null:interest?.banner_url&&!query.niche?{slug,src:imageUrl(interest.banner_url)!,width:2400,height:533}:categoryImages.find(c=>c.slug===slug)||null;
   const heroCover=heroImage?null:imageUrl(interest?.cover_url);
@@ -121,8 +123,8 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   return <main className="pl-listing">
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
-      {tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={shortName(collection.name)} description={collection.description} image={null} cover={null}/>:
-        <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
+      {tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={shortName(collection.name)} description={collection.description} image={categoryImages.find(c=>c.slug===collection.slug)||null} plain cover={null}/>:
+        <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} plain={!query.search&&!!heroImage&&!heroImage.src.startsWith('http')&&heroImage.src.startsWith('/categories/')} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}
 
