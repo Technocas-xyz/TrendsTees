@@ -72,6 +72,9 @@ function TopBar(){
 }
 
 // Menu item with a dropdown. Desktop: opens on hover or click. Mobile (inside the hamburger panel): click toggles a list below it.
+// "Nature Collection" -> "Nature"
+export function shortName(name:string){return name.replace(/\s+collection$/i,'').trim()||name}
+
 function NavDropdown({label,items,purple,wide,onOpen,onNavigate}:{label:string;items:[string,string][]|null;purple?:boolean;wide?:boolean;onOpen?:()=>void;onNavigate:()=>void}){
   const [open,setOpen]=useState(false);
   const box=useDismiss(open,()=>setOpen(false));
@@ -94,7 +97,15 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   function loadInterests(){if(asked.current)return;asked.current=true;getInterests().then(setInterests).catch(()=>{asked.current=false;setInterests([])})}
   const close=()=>setMenu(false);
   // Collections menu: the collections from admin, then every interest (Anime, Gaming, ...)
-  const collectionsMenu:[string,string][]|null=interests&&[...collections.map(c=>[c.name,collectionHref(c)] as [string,string]),...interests.map(i=>[i.category_name,'/designs?category='+encodeURIComponent(i.category_slug)] as [string,string])];
+  // Collections menu: the collections from admin plus every interest, A to Z, each name once
+  // ("Anime Collection" and the Anime interest are the same entry; the word "Collection" is left out)
+  const collectionsMenu:[string,string][]|null=interests&&(()=>{
+    const seen=new Map<string,[string,string]>();
+    const add=(name:string,href:string)=>{const label=shortName(name),key=label.toLowerCase();if(!seen.has(key))seen.set(key,[label,href])};
+    collections.forEach(c=>add(c.name,collectionHref(c)));
+    interests.forEach(i=>add(i.category_name,'/designs?category='+encodeURIComponent(i.category_slug)));
+    return [...seen.values()].sort((a,b)=>a[0].localeCompare(b[0]));
+  })();
   // Graphic Tees: only product types that have an active product
   const types=useProductTypes();
   const tees:[string,string][]|null=types&&[['All Graphic Tees','/designs'],...types.map(t=>[t.label,productTypeHref(t.slug)] as [string,string])];
