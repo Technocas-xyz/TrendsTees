@@ -16,7 +16,12 @@ export function CollectionBanner({name,description,image}:{name:string;descripti
 // Category banner rendered in code, text on the left. With a banner image, the image is the background (cover, art on the
 // right) under a purple gradient for readability. Without one: the interest's cover design faded into the purple on the
 // right, plus orange brush strokes.
-export function CategoryHero({label,title,description,image,cover,loading}:{label:string;title:string;description:string;image:CategoryImage|null;cover:string|null;loading?:boolean}){
+// plain: the banner image already has its text (public/categories), so it is shown as it is, with no text on top
+export function CategoryHero({label,title,description,image,cover,loading,plain}:{label:string;title:string;description:string;image:CategoryImage|null;cover:string|null;loading?:boolean;plain?:boolean}){
+  if(image&&plain)return <section className="pl-hero-plain" aria-labelledby="pl-hero-title">
+    <img src={image.src} alt="" width={image.width} height={image.height} fetchPriority="high"/>
+    <h1 id="pl-hero-title" className="ps-sr-only">{title}</h1>{description&&<p className="ps-sr-only">{description}</p>}
+  </section>;
   return <section className={'pl-hero'+(image?' has-img':'')} aria-labelledby="pl-hero-title">
     <div className="pl-hero-art" aria-hidden="true">
       {image?<><img className="pl-hero-bg" src={image.src} alt="" width={image.width} height={image.height} fetchPriority="high"/><span className="pl-hero-shade"/></>:<>

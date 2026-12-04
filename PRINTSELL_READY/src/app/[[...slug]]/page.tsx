@@ -58,7 +58,7 @@ export default async function Route({params}:{params:Promise<{slug?:string[]}>})
   const route='/'+slug.join('/');
   // Unknown URL: real HTTP 404 with the PrintSteez "page not found" page (app/not-found.tsx)
   if(!isKnownPath(route))notFound();
-  const images=slug[0]==='designs'&&slug.length===1?await categoryImages():[];
+  const images=(slug[0]==='designs'&&slug.length===1)||(slug[0]==='collections'&&slug.length===2)?await categoryImages():[];
   // Design pages: structured data for Google (product, price, rating, breadcrumb)
   const ld=slug[0]==='designs'&&slug.length===2?await designJsonLd(slug[1]):null;
   return <>{ld&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(ld).replace(/</g,'\\u003c')}}/>}<Suspense><Site path={route} categoryImages={images}/></Suspense></>;

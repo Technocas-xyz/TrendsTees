@@ -121,8 +121,8 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   return <main className="pl-listing">
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
-      {tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={shortName(collection.name)} description={collection.description} image={null} cover={null}/>:
-        <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
+      {tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={shortName(collection.name)} description={collection.description} image={categoryImages.find(c=>c.slug===collection.slug)||null} plain cover={null}/>:
+        <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} plain={!query.search&&!!heroImage&&!heroImage.src.startsWith('http')&&heroImage.src.startsWith('/categories/')} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}
 
