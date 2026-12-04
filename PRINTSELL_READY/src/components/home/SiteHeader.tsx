@@ -7,6 +7,7 @@ import {getInterests,getMe,logoutCustomer,type ApiInterest} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {PROMO_CODE,PROMO_TEXT,SHOW_PROMO_BANNER,collectionHref,productTypeHref} from '@/lib/config';
 import {useProductTypes} from './useProductTypes';
+import {InterestIcon} from './interestIcons';
 import {Logo} from './Logo';
 
 export type StoreUser={name:string;email:string}|null;
@@ -75,29 +76,22 @@ function TopBar(){
 // "Nature Collection" -> "Nature"
 export function shortName(name:string){return name.replace(/\s+collection$/i,'').trim()||name}
 
-function NavDropdown({label,items,purple,wide,onOpen,onNavigate}:{label:string;items:[string,string][]|null;purple?:boolean;wide?:boolean;onOpen?:()=>void;onNavigate:()=>void}){
-  const [open,setOpen]=useState(false);
-  const box=useDismiss(open,()=>setOpen(false));
-  return <div className={'ps-dd'+(open?' open':'')} ref={box} onMouseEnter={onOpen} onMouseLeave={()=>setOpen(false)}>
-    <button type="button" className={'ps-nav-link'+(purple?' purple':'')} aria-expanded={open} onClick={()=>{onOpen?.();setOpen(o=>!o)}}>{label}<ChevronDown className="ps-dd-chevron" aria-hidden="true"/></button>
-    <div className={'ps-dd-menu'+(wide?' wide':'')}>
-      {items===null?<span className="ps-dd-note">Loading…</span>:items.map(([text,href])=><Link key={text} href={href} onClick={()=>{setOpen(false);onNavigate()}}>{text}</Link>)}
-    </div>
-  </div>;
-}
+
+// Colors of the round icons in the category bar (one after another)
+const ICON_COLORS=['#F97316','#EC4899','#14B8A6','#EAB308','#8B5CF6','#22C55E','#EF4444','#3B82F6','#F59E0B','#06B6D4'];
+const PRODUCT_IMG:Record<string,string>={tshirt:'/products/tshirt.webp',hoodie:'/products/hoodie.webp',sweatshirt:'/products/sweatshirt.webp',tanktop:'/products/tanktop.webp',sweatpants:'/products/sweatpants.webp'};
 
 export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   const {collections}=useStore();
   const [q,setQ]=useState(''),[menu,setMenu]=useState(false);
   const [interests,setInterests]=useState<ApiInterest[]|null>(null);
-  const asked=useRef(false);
   const router=useRouter(),pathname=usePathname();
   useEffect(()=>{setMenu(false)},[pathname]);
-  // The interest list for the "Collections" menu is loaded the first time that menu opens
-  function loadInterests(){if(asked.current)return;asked.current=true;getInterests().then(setInterests).catch(()=>{asked.current=false;setInterests([])})}
+  // Interests: the category bar and the Shop menu both use them
+  useEffect(()=>{getInterests().then(setInterests).catch(()=>setInterests([]))},[]);
   const close=()=>setMenu(false);
-  // Collections menu: the collections from admin, then every interest (Anime, Gaming, ...)
-  // Collections menu: the collections from admin plus every interest, A to Z, each name once
+  const panel=useDismiss(menu,close);
+  // Collections in the Shop menu: the collections from admin plus every interest, A to Z, each name once
   // ("Anime Collection" and the Anime interest are the same entry; the word "Collection" is left out)
   const collectionsMenu:[string,string][]|null=interests&&(()=>{
     const seen=new Map<string,[string,string]>();
@@ -106,14 +100,15 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
     interests.forEach(i=>add(i.category_name,'/designs?category='+encodeURIComponent(i.category_slug)));
     return [...seen.values()].sort((a,b)=>a[0].localeCompare(b[0]));
   })();
-  // Graphic Tees: only product types that have an active product
+  // Category bar: the interests with the most designs (like TeePublic's Christmas, Music, Movies, ...)
+  const barInterests=(interests||[]).filter(i=>(i.design_count??1)>0).sort((a,b)=>(b.design_count||0)-(a.design_count||0)).slice(0,9);
+  // Only product types that have an active product
   const types=useProductTypes();
-  const tees:[string,string][]|null=types&&[['All Graphic Tees','/designs'],...types.map(t=>[t.label,productTypeHref(t.slug)] as [string,string])];
   return <>
     <TopBar/>
     <header className="ps-header">
-      <div className="ps-header-main">
-        <button type="button" className="ps-burger" aria-label={menu?'Close menu':'Open menu'} aria-expanded={menu} aria-controls="ps-nav" onClick={()=>setMenu(m=>!m)}>{menu?<X/>:<Menu/>}</button>
+      <div className="ps-header-main" ref={panel}>
+        <button type="button" className="ps-burger" aria-expanded={menu} aria-controls="ps-nav" onClick={()=>setMenu(m=>!m)}>{menu?<X/>:<Menu/>}<span>Shop</span></button>
         <Logo/>
         <form className="ps-search" role="search" onSubmit={e=>{e.preventDefault();close();router.push('/designs?search='+encodeURIComponent(q))}}>
           <input aria-label="Search designs" placeholder="Search graphic tees, designs..." value={q} onChange={e=>setQ(e.target.value)}/>
@@ -127,14 +122,34 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
             <b className="ps-cart-label">Cart</b>
           </Link>
         </div>
+        {/* "Shop" menu: opens under the header on every screen size */}
+        <nav id="ps-nav" className={'ps-shopmenu'+(menu?' open':'')} aria-label="Shop">
+          <div className="ps-shopmenu-col">
+            <h3>Shop</h3>
+            <Link href="/designs" onClick={close}>Shop All Designs</Link>
+            <Link href="/designs?sort=newest" onClick={close}>New Arrivals</Link>
+            <Link href="/designs?sort=popular" onClick={close}>Bestsellers</Link>
+            <Link href="/designs?sale=1" onClick={close} className="orange">Sale</Link>
+            <h3>Products</h3>
+            {(types||[]).map(t=><Link key={t.slug} href={productTypeHref(t.slug)} onClick={close}>{t.label}</Link>)}
+          </div>
+          <div className="ps-shopmenu-col wide">
+            <h3>Collections</h3>
+            <div className="ps-shopmenu-grid">{collectionsMenu===null?<span className="ps-dd-note">Loading…</span>:collectionsMenu.map(([text,href])=><Link key={text} href={href} onClick={close}>{text}</Link>)}</div>
+          </div>
+        </nav>
       </div>
-      <nav id="ps-nav" className={'ps-nav'+(menu?' open':'')} aria-label="Main">
-        <Link className="ps-nav-link purple" href="/designs" onClick={close}>Shop All</Link>
-        <NavDropdown label="Graphic Tees" items={tees} onNavigate={close}/>
-        <NavDropdown label="Collections" wide items={collectionsMenu} onOpen={loadInterests} onNavigate={close}/>
-        <Link className="ps-nav-link" href="/designs?sort=newest" onClick={close}>New Arrivals</Link>
-        <Link className="ps-nav-link" href="/designs?sort=popular" onClick={close}>Bestsellers</Link>
-        <Link className="ps-nav-link orange" href="/designs?sale=1" onClick={close}>Sale</Link>
+      {/* Category bar like TeePublic: Shop All Designs + interest icons | See All Products + product icons */}
+      <nav className="ps-iconbar" aria-label="Categories and products">
+        <div className="ps-iconbar-inner">
+          <Link href="/designs" className="ps-iconbar-box">Shop All<br/>Designs</Link>
+          {barInterests.map((i,n)=><Link key={i.category_slug} href={'/designs?category='+encodeURIComponent(i.category_slug)} className="ps-iconbar-item">
+            <span className="ps-iconbar-icon" style={{background:ICON_COLORS[n%ICON_COLORS.length]}}><InterestIcon slug={i.category_slug} size={18}/></span>{i.category_name}</Link>)}
+          <span className="ps-iconbar-sep" aria-hidden="true"/>
+          <Link href="/designs?view=all" className="ps-iconbar-box">See All<br/>Products</Link>
+          {(types||[]).map(t=><Link key={t.slug} href={productTypeHref(t.slug)} className="ps-iconbar-item">
+            <span className="ps-iconbar-pic"><img src={PRODUCT_IMG[t.slug]||PRODUCT_IMG.tshirt} alt="" loading="lazy"/></span>{t.label}</Link>)}
+        </div>
       </nav>
     </header>
   </>;

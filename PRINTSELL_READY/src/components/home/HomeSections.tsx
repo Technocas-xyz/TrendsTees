@@ -11,9 +11,9 @@ import {useApi} from './useApi';
 
 type Wish={onWish:(id:string)=>void;wishlist:string[]};
 
-function SectionHead({id,title,subtitle,href,linkText,flame}:{id:string;title:string;subtitle?:string;href?:string;linkText?:string;flame?:boolean}){
+function SectionHead({id,title,subtitle,href,linkText,flame,icon}:{id:string;title:string;subtitle?:string;href?:string;linkText?:string;flame?:boolean;icon?:React.ReactNode}){
   return <div className="ps-head">
-    <div><h2 id={id}>{title}{flame&&<Flame/>}</h2>{subtitle&&<p>{subtitle}</p>}</div>
+    <div><h2 id={id}>{icon}{title}{flame&&<Flame/>}</h2>{subtitle&&<p>{subtitle}</p>}</div>
     {href&&linkText&&<Link href={href} className="ps-viewall">{linkText} <ArrowRight size={15} strokeWidth={2.4}/></Link>}
   </div>;
 }
@@ -33,15 +33,16 @@ export function InterestsSection({interests,error,retry}:{interests:ApiInterest[
 }
 
 // ---- Trending / Bestsellers / New Arrivals ----
-export function DesignRow({id,title,subtitle,href,linkText,params,badge,flame,hideWhenEmpty=false,onWish,wishlist}:{id:string;title:string;subtitle:string;href:string;linkText:string;params:DesignParams&{limit:number};badge?:'New'|'Bestseller';flame?:boolean;hideWhenEmpty?:boolean}&Wish){
+// icon: shown before the title; four: 4 bigger cards per row (Shop All page)
+export function DesignRow({id,title,subtitle,href,linkText,params,badge,flame,icon,four,hideWhenEmpty=false,onWish,wishlist}:{id:string;title:string;subtitle:string;href:string;linkText:string;params:DesignParams&{limit:number};badge?:'New'|'Bestseller';flame?:boolean;icon?:React.ReactNode;four?:boolean;hideWhenEmpty?:boolean}&Wish){
   const a=useApi(async()=>(await getDesigns(params)).map(toDesign),'row|'+JSON.stringify(params));
   if(a.data&&a.data.length===0&&hideWhenEmpty)return null;
   return <section className="ps-section" aria-labelledby={id}>
-    <SectionHead id={id} title={title} subtitle={subtitle} href={href} linkText={linkText} flame={flame}/>
+    <SectionHead id={id} title={title} subtitle={subtitle} href={href} linkText={linkText} flame={flame} icon={icon}/>
     {a.error?<SectionError error={a.error} retry={a.retry}/>:!a.data?
-      <div className="ps-row" aria-busy="true">{Array.from({length:params.limit},(_,i)=><ProductCardSkeleton key={i}/>)}</div>:
+      <div className={'ps-row'+(four?' four':'')} aria-busy="true">{Array.from({length:params.limit},(_,i)=><ProductCardSkeleton key={i}/>)}</div>:
       a.data.length===0?<p className="ps-muted">No designs yet. Check back soon.</p>:
-      <div className="ps-row">{a.data.map((d,i)=><ProductCard key={d.id} design={d} index={i} badge={badge} wished={wishlist.includes(d.id)} onWish={onWish}/>)}</div>}
+      <div className={'ps-row'+(four?' four':'')}>{a.data.map((d,i)=><ProductCard key={d.id} design={d} index={i} badge={badge} wished={wishlist.includes(d.id)} onWish={onWish}/>)}</div>}
   </section>;
 }
 

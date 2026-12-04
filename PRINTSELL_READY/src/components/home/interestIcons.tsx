@@ -25,9 +25,15 @@ const Cassette=solid(<path d="M3 4.5h18a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0
 const Crown=solid(<path d="M2 7.5l5 4.2 5-7.2 5 7.2 5-4.2-2.2 11.5H4.2zM4.2 20.2h15.6V22H4.2z"/>,false);
 const Tee=solid(<path d="M8 3 2 6.5 4.5 11 7 9.8V21h10V9.8l2.5 1.2L22 6.5 16 3c-.6 1.5-2.2 2.5-4 2.5S8.6 4.5 8 3z"/>,false);
 
+const Moon=solid(<path d="M14.5 2.2A9.8 9.8 0 1 0 21.8 14 7.6 7.6 0 0 1 14.5 2.2z"/>,false);
+const HeartIcon=solid(<path d="M12 21.3 3.6 13A5.4 5.4 0 0 1 12 6.1 5.4 5.4 0 0 1 20.4 13z"/>,false);
+const Venus=solid(<path d="M12 2a6.5 6.5 0 0 0-1.2 12.9V17H8v2.2h2.8V22h2.4v-2.8H16V17h-2.8v-2.1A6.5 6.5 0 0 0 12 2zm0 2.4a4.1 4.1 0 1 1 0 8.2 4.1 4.1 0 0 1 0-8.2z"/>);
+const Ribbon=solid(<path d="M12 2.5a4.6 4.6 0 0 0-4.6 4.6c0 1.9 1.2 4.1 2.6 6.2L5.6 20l2.7 1.5 3.7-5.7 3.7 5.7 2.7-1.5-4.4-6.7c1.4-2.1 2.6-4.3 2.6-6.2A4.6 4.6 0 0 0 12 2.5zm0 2.4a2.2 2.2 0 0 1 2.2 2.2c0 1-.8 2.6-2.2 4.6-1.4-2-2.2-3.6-2.2-4.6A2.2 2.2 0 0 1 12 4.9z"/>);
+const Book=solid(<path d="M3 4.5c3-1 6-.8 9 1 3-1.8 6-2 9-1V19c-3-1-6-.8-9 1-3-1.8-6-2-9-1zM12 7.2v10.5"/>,false);
+
 // Exact slugs first, then keywords inside longer slugs (e.g. "cars-motors"). Default: a tee.
-const BY_SLUG:Record<string,Icon>={gaming:Gamepad,games:Gamepad,anime:Planet,movies:Clapper,'movies-tv':Clapper,film:Clapper,television:Tv,tv:Tv,music:Music,nature:Mountains,outdoors:Mountains,'nature-outdoors':Mountains,fitness:Dumbbell,sports:Dumbbell,gym:Dumbbell,'sci-fi':Alien,scifi:Alien,space:Alien,horror:Skull,art:Palette,'art-design':Palette,hobbies:Palette,animals:Paw,pets:Paw,cats:Paw,dogs:Paw,wildlife:Mountains,cars:Car,'cars-motors':Car,motors:Car,food:Burger,'food-drink':Burger,funny:Smiley,humor:Smiley,vintage:Cassette,retro:Cassette,fantasy:Crown};
-const KEYWORDS:[string,Icon][]=[['game',Gamepad],['anime',Planet],['movie',Clapper],['tv',Tv],['music',Music],['nature',Mountains],['outdoor',Mountains],['fit',Dumbbell],['sport',Dumbbell],['sci',Alien],['horror',Skull],['art',Palette],['animal',Paw],['pet',Paw],['car',Car],['motor',Car],['food',Burger],['drink',Burger],['fun',Smiley],['vintage',Cassette],['retro',Cassette],['fantasy',Crown]];
+const BY_SLUG:Record<string,Icon>={gaming:Gamepad,games:Gamepad,anime:Planet,movies:Clapper,'movies-tv':Clapper,film:Clapper,television:Tv,tv:Tv,music:Music,nature:Mountains,outdoors:Mountains,'nature-outdoors':Mountains,fitness:Dumbbell,sports:Dumbbell,gym:Dumbbell,'sci-fi':Alien,scifi:Alien,space:Alien,horror:Skull,art:Palette,'art-design':Palette,hobbies:Palette,animals:Paw,pets:Paw,cats:Paw,dogs:Paw,wildlife:Mountains,cars:Car,'cars-motors':Car,motors:Car,food:Burger,'food-drink':Burger,funny:Smiley,humor:Smiley,vintage:Cassette,retro:Cassette,fantasy:Crown,astrology:Moon,zodiac:Moon,'self-care':HeartIcon,'women-empowerment':Venus,awareness:Ribbon,'education-science':Book};
+const KEYWORDS:[string,Icon][]=[['game',Gamepad],['anime',Planet],['movie',Clapper],['tv',Tv],['music',Music],['nature',Mountains],['outdoor',Mountains],['fit',Dumbbell],['sport',Dumbbell],['sci',Alien],['horror',Skull],['art',Palette],['animal',Paw],['pet',Paw],['car',Car],['motor',Car],['food',Burger],['drink',Burger],['fun',Smiley],['vintage',Cassette],['retro',Cassette],['fantasy',Crown],['astro',Moon],['zodiac',Moon],['self',HeartIcon],['care',HeartIcon],['women',Venus],['aware',Ribbon],['educat',Book],['science',Book]];
 
 export function InterestIcon({slug,size=28}:{slug:string;size?:number}){
   const s=slug.toLowerCase();
