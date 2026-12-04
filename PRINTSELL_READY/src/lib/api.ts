@@ -172,7 +172,7 @@ export function getCart(token:string) {
   return get<ApiCart>('/cart/' + encodeURIComponent(token));
 }
 
-export function addCartItem(token:string, body:{public_design_code:string; product_variant_id:number; quantity:number}) {
+export function addCartItem(token:string, body:{public_design_code:string; product_variant_id:number; quantity:number; fit?:'men'|'women'}) {
   return request<ApiCart>('POST', '/cart/' + encodeURIComponent(token) + '/items', body);
 }
 

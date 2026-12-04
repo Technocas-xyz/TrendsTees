@@ -17,7 +17,7 @@ import {Reviews,Stars} from './Reviews';
 
 // today + n business days (Saturdays and Sundays are skipped), shown like "Jan 29"
 function businessDay(n:number){const d=new Date();while(n>0){d.setDate(d.getDate()+1);if(d.getDay()!==0&&d.getDay()!==6)n--}return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}
-type AddToCart=(code:string,variantId:number,quantity:number)=>Promise<void>;
+type AddToCart=(code:string,variantId:number,quantity:number,fit?:'men'|'women')=>Promise<void>;
 const STAR='M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z';
 
 // /designs/<code> (and the older /choose-product and /customize URLs, with ?product=<id> preselected)
@@ -100,6 +100,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',sweatshirt:'Sweatshirt',tank_top:'Tank Top',sweatpants:'Sweatpants'};
 
 function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:ApiProduct[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
+  const [fit,setFit]=useState<'men'|'women'>('men');
   const {deliveryDays}=useStore();
   const v=useApi(()=>getVariants(productId),'variants|'+productId);
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
@@ -139,7 +140,7 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   async function addToCart(){
     if(!variant||variant.in_stock===false){setNeedSize(true);return}
     setBusy(true);reset();
-    try{await add(d.id,variant.product_variant_id,qty);setAdded(true)}catch(e){setError(errText(e))}finally{setBusy(false)}
+    try{await add(d.id,variant.product_variant_id,qty,fit);setAdded(true)}catch(e){setError(errText(e))}finally{setBusy(false)}
   }
   const shown=colors.slice(0,6);
 
@@ -168,11 +169,11 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
         {/* sale: regular price crossed out + Save % (admin > Products & Stock > Prices) */}
         {compare>price&&<><s className="sh-compare">{money(compare)}</s><span className="sh-save">Save {Math.round((1-price/compare)*100)}%</span></>}</p>
 
-      {products.length>0&&<div className="sh-opt">
-        <span className="sh-opt-label">Product Type</span>
-        <div className="sh-types">{types.map(p=>{const on=p.product_type===current?.product_type;
-          return <button key={p.product_id} type="button" className={'sh-type'+(on?' on':'')} aria-pressed={on} onClick={()=>{if(!on)setProductId(String(p.product_id))}}>{TYPE_LABEL[p.product_type]||p.product_name}</button>})}</div>
-      </div>}
+      {/* Fit: Men or Women (saved with the cart item; the product type comes from the menu / link) */}
+      <div className="sh-opt">
+        <span className="sh-opt-label">Fit: <b className="sh-opt-value">{fit==='women'?'Women':'Men'}</b></span>
+        <div className="sh-types">{(['men','women'] as const).map(f=><button key={f} type="button" className={'sh-type'+(fit===f?' on':'')} aria-pressed={fit===f} onClick={()=>setFit(f)}>{f==='men'?'Men':'Women'}</button>)}</div>
+      </div>
 
       {styles.length>1&&<div className="sh-opt">
         <span className="sh-opt-label">Style</span>

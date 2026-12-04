@@ -1016,6 +1016,13 @@ class AddCartItem(BaseModel):
     public_design_code: uuid.UUID
     product_variant_id: int
     quantity: int = Field(ge=1, le=100)
+    # Fit chosen on the design page: "men" or "women" (kept in cart_items.customization_json)
+    fit: Literal["men", "women"] | None = None
+
+
+# "Classic T-Shirt" + fit -> "Classic T-Shirt (Women's fit)": cart, order, emails and packing slips show it
+FIT_LABEL_SQL = ("CASE ci.customization_json ->> 'fit' WHEN 'women' THEN ' (Women''s fit)' "
+                 "WHEN 'men' THEN ' (Men''s fit)' ELSE '' END")
 
 
 class UpdateCartItem(BaseModel):
@@ -1030,7 +1037,8 @@ def build_cart_response(cursor, cart_id, cart_token):
             ci.cart_item_id,
             d.public_design_code,
             d.title,
-            p.product_name,
+            p.product_name || """ + FIT_LABEL_SQL + """ AS product_name,
+            ci.customization_json ->> 'fit' AS fit,
             pv.sku,
             pv.color_name,
             pv.size_code,
@@ -1215,9 +1223,10 @@ def add_cart_item(cart_token: uuid.UUID, body: AddCartItem):
                         SELECT cart_item_id, quantity
                         FROM cart_items
                         WHERE cart_id = %s AND design_id = %s AND product_variant_id = %s
+                          AND customization_json ->> 'fit' IS NOT DISTINCT FROM %s
                         FOR UPDATE
                         """,
-                        (cart["cart_id"], design["design_id"], body.product_variant_id),
+                        (cart["cart_id"], design["design_id"], body.product_variant_id, body.fit),
                     )
                     existing = cursor.fetchone()
 
@@ -1245,8 +1254,8 @@ def add_cart_item(cart_token: uuid.UUID, body: AddCartItem):
                             """
                             INSERT INTO cart_items
                                 (cart_id, design_id, product_variant_id, quantity,
-                                 unit_price_snapshot, saved_for_later)
-                            VALUES (%s, %s, %s, %s, %s, false)
+                                 unit_price_snapshot, saved_for_later, customization_json)
+                            VALUES (%s, %s, %s, %s, %s, false, %s)
                             """,
                             (
                                 cart["cart_id"],
@@ -1254,6 +1263,7 @@ def add_cart_item(cart_token: uuid.UUID, body: AddCartItem):
                                 body.product_variant_id,
                                 body.quantity,
                                 variant["customer_price"],
+                                Jsonb({"fit": body.fit}) if body.fit else None,
                             ),
                         )
 
@@ -1639,7 +1649,8 @@ def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, emai
             pv.size_code,
             pv.customer_price,
             pv.variant_status,
-            p.product_name,
+            p.product_name || """ + FIT_LABEL_SQL + """ AS product_name,
+            ci.customization_json ->> 'fit' AS fit,
             p.product_type,
             p.product_status,
             p.production_days_max
@@ -2118,6 +2129,7 @@ def place_order(checkout_session_id: int, body: PlaceOrderBody, request: Request
                                     "sku": item["sku"],
                                     "color_name": item["color_name"],
                                     "size_code": item["size_code"],
+                                    "fit": item.get("fit"),
                                 }),
                                 item["quantity"],
                                 item["unit_price"],
@@ -2817,7 +2829,8 @@ def claim_cart(cart_token: uuid.UUID, request: Request):
                             # Step 3: move its items into this cart (same design + variant adds up, max 100)
                             cursor.execute(
                                 """
-                                SELECT cart_item_id, design_id, product_variant_id, quantity
+                                SELECT cart_item_id, design_id, product_variant_id, quantity,
+                                       customization_json ->> 'fit' AS fit
                                 FROM cart_items
                                 WHERE cart_id = %s
                                 ORDER BY cart_item_id
@@ -2830,9 +2843,10 @@ def claim_cart(cart_token: uuid.UUID, request: Request):
                                     UPDATE cart_items
                                     SET quantity = LEAST(quantity + %s, 100), updated_at = now()
                                     WHERE cart_id = %s AND design_id = %s AND product_variant_id = %s
+                                      AND customization_json ->> 'fit' IS NOT DISTINCT FROM %s
                                     RETURNING cart_item_id
                                     """,
-                                    (item["quantity"], cart["cart_id"], item["design_id"], item["product_variant_id"]),
+                                    (item["quantity"], cart["cart_id"], item["design_id"], item["product_variant_id"], item["fit"]),
                                 )
                                 if cursor.fetchone() is None:
                                     # Not in this cart yet: move the row
