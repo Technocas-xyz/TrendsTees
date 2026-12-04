@@ -100,7 +100,10 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',sweatshirt:'Sweatshirt',tank_top:'Tank Top',sweatpants:'Sweatpants'};
 
 function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:ApiProduct[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
-  const [fit,setFit]=useState<'men'|'women'>('men');
+  // Fit stays the same when the shopper switches Style (remembered for this browser tab)
+  const [fit,setFitState]=useState<'men'|'women'>('men');
+  useEffect(()=>{try{if(sessionStorage.getItem('ps-fit')==='women')setFitState('women')}catch{}},[]);
+  const setFit=(f:'men'|'women')=>{setFitState(f);try{sessionStorage.setItem('ps-fit',f)}catch{}};
   // Women fit: the women's photo of this product when there is one (MOCKUP_AREAS '<key>_women')
   const fitMock={...mock,product:fit==='women'&&MOCKUP_AREAS[mock.product+'_women']?mock.product+'_women':mock.product};
   const {deliveryDays}=useStore();
