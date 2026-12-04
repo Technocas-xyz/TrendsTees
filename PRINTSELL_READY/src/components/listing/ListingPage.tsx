@@ -7,9 +7,10 @@ import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter,SectionError} from '@/components/home/HomeSections';
 import {useApi} from '@/components/home/useApi';
 import Link from 'next/link';
-import {collectionImage,type Collection} from '@/lib/config';
+import {type Collection} from '@/lib/config';
+import {shortName} from '@/components/home/SiteHeader';
 import {useStore} from '@/lib/store';
-import {CategoryHero,CollectionBanner,type CategoryImage} from './CategoryHero';
+import {CategoryHero,type CategoryImage} from './CategoryHero';
 import {Filters,type FilterHandlers} from './Filters';
 import {NichePills} from './NichePills';
 import {Pagination} from './Pagination';
@@ -102,7 +103,7 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   const heading=total===null?'':tag
     ?total.toLocaleString()+(total===1?' design':' designs')+' tagged "'+tag+'"'
     :collection
-    ?total.toLocaleString()+(total===1?' design':' designs')+' in the '+collection.name
+    ?total.toLocaleString()+(total===1?' design':' designs')+' in '+shortName(collection.name)
     :query.search&&!what
     ?total.toLocaleString()+(total===1?' result':' results')+' for "'+query.search+'"'
     :total.toLocaleString()+' '+(what?what+' '+noun:'Graphic '+(typeNoun||'Tees'));
@@ -120,7 +121,7 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   return <main className="pl-listing">
     <div className="pl-wrap">
       {/* banner sits in the same centered container as the filters and grid */}
-      {collection&&collectionImage(collection)?<CollectionBanner name={collection.name} description={collection.description} image={collectionImage(collection)!}/>:tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={collection.name} description={collection.description} image={null} cover={null}/>:
+      {tag?<CategoryHero label="TAG" title={'#'+tag} description={'Original graphic tees tagged "'+tag+'", designed in-house by the PrintSteez team.'} image={null} cover={null}/>:collection?<CategoryHero label="COLLECTION" title={shortName(collection.name)} description={collection.description} image={null} cover={null}/>:
         <CategoryHero label={pageText?pageText[0]:'GRAPHIC '+what2.toUpperCase()} title={heroTitle} description={heroText} image={heroImage} cover={heroCover} loading={!!query.category&&!query.search&&info.loading&&!info.data}/>}
 
       {interest&&!collection&&<NichePills interestName={interest.category_name} interestSlug={interest.category_slug} interestCover={interest.cover_url} niches={niches} active={query.niche} href={n=>hrefWith({niche:n})}/>}
