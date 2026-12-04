@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import {imageUrl,type ApiNiche} from '@/lib/api';
-import {InterestIcon} from '@/components/home/interestIcons';
+import {StickerIcon} from '@/components/home/stickerIcons';
 import {sameText} from './query';
 
 // Small round image: the newest design of the niche (or of the interest for "All"); the icon when there is none
 function Thumb({cover,iconSlug}:{cover:string|null|undefined;iconSlug:string}){
   const src=imageUrl(cover);
-  return src?<img className="pl-pill-img" src={src} alt="" loading="lazy"/>:<InterestIcon slug={iconSlug} size={20}/>;
+  return src?<img className="pl-pill-img" src={src} alt="" loading="lazy"/>:<StickerIcon slug={iconSlug} size={22}/>;
 }
 
 // "All <Interest>" + one pill per niche, each with its small image. Active = filled purple. Hidden when the interest has no niches.

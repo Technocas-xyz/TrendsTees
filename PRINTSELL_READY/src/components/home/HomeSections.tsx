@@ -6,7 +6,8 @@ import {getActiveProducts,getDesigns,subscribeNewsletter,toDesign,type ApiIntere
 import {PRODUCT_TYPES,collectionHref,collectionImage,productTypeHref} from '@/lib/config';
 import {useStore} from '@/lib/store';
 import {ProductCard,ProductCardSkeleton} from './ProductCard';
-import {Flame,InterestIcon} from './interestIcons';
+import {Flame} from './interestIcons';
+import {StickerIcon} from './stickerIcons';
 import {useApi} from './useApi';
 
 type Wish={onWish:(id:string)=>void;wishlist:string[]};
@@ -28,7 +29,7 @@ export function InterestsSection({interests,error,retry}:{interests:ApiInterest[
     <SectionHead id="ps-interest-title" title="Shop by Interest" href="/designs" linkText="View All Categories"/>
     {error?<SectionError error={error} retry={retry}/>:!interests?
       <div className="ps-interests" aria-hidden="true">{Array.from({length:12},(_,i)=><span key={i} className="ps-interest ps-skel-box"/>)}</div>:
-      <div className="ps-interests">{interests.slice(0,12).map(x=><Link key={x.category_id} href={'/designs?category='+encodeURIComponent(x.category_slug)} className="ps-interest"><InterestIcon slug={x.category_slug}/><span>{x.category_name}</span></Link>)}</div>}
+      <div className="ps-interests">{interests.slice(0,12).map(x=><Link key={x.category_id} href={'/designs?category='+encodeURIComponent(x.category_slug)} className="ps-interest"><StickerIcon slug={x.category_slug} size={40}/><span>{x.category_name}</span></Link>)}</div>}
   </section>;
 }
 
