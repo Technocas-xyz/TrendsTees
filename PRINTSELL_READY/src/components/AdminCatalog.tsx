@@ -217,7 +217,7 @@ function PicksTab({manage}:{manage:boolean}){
 
 // ================================================================ Products, prices and stock
 
-const SIZE_LIST=['S','M','L','XL','2XL','3XL'];
+const SIZE_LIST=['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
 
 export function ProductsPanel({me}:{me:ApiMe}){
   const data=useLoad(getAdminProducts,'products');
@@ -288,16 +288,18 @@ function PricingForm({p,onClose,onSaved}:{p:ApiAdminProduct;onClose:()=>void;onS
   const priceOf=(size:string)=>{const v=p.variants.find(x=>x.size_code===size);return v?Number(v.customer_price):null};
   const base=priceOf('M')??priceOf('S')??0;
   const comp=Number(p.variants.find(x=>x.size_code==='M')?.compare_at_price||0);
-  const [f,setF]=useState<Record<string,string>>({base:String(base),compare:comp?String(comp):'',...Object.fromEntries(['2XL','3XL'].map(s=>[s,String(Math.max(0,(priceOf(s)??base)-base))]))});
+  const [f,setF]=useState<Record<string,string>>({base:String(base),compare:comp?String(comp):'',...Object.fromEntries(['2XL','3XL','4XL','5XL'].map(s=>[s,String(Math.max(0,(priceOf(s)??base)-base))]))});
   const a=useAction();
-  async function save(e:React.FormEvent){e.preventDefault();const r=await a.run(()=>setProductPricing(p.product_id,Number(f.base),{'2XL':Number(f['2XL'])||0,'3XL':Number(f['3XL'])||0},Number(f.compare)>0?Number(f.compare):null));if(r)onSaved(r)}
+  async function save(e:React.FormEvent){e.preventDefault();const r=await a.run(()=>setProductPricing(p.product_id,Number(f.base),{'2XL':Number(f['2XL'])||0,'3XL':Number(f['3XL'])||0,'4XL':Number(f['4XL'])||0,'5XL':Number(f['5XL'])||0},Number(f.compare)>0?Number(f.compare):null));if(r)onSaved(r)}
   return <Modal title={'Prices: '+p.product_name} onClose={onClose}><form className="adm-form" onSubmit={save}>
-    <p className="adm-muted" style={{marginTop:0}}>Sets every color and size at once: base price + the extra for 2XL / 3XL. For a sale, enter the regular price: the design page shows it crossed out with &quot;Save %&quot;. You can still change single variants afterwards.</p>
+    <p className="adm-muted" style={{marginTop:0}}>Sets every color and size at once: base price + the extra for 2XL / 3XL / 4XL / 5XL (XS costs the base price). For a sale, enter the regular price: the design page shows it crossed out with &quot;Save %&quot;. You can still change single variants afterwards.</p>
     <div className="adm-modalgrid">
-      <label>Base price, S–XL ($)<input type="number" min="0" step="0.01" value={f.base} onChange={e=>setF({...f,base:e.target.value})} required/></label>
+      <label>Base price, XS–XL ($)<input type="number" min="0" step="0.01" value={f.base} onChange={e=>setF({...f,base:e.target.value})} required/></label>
       <label>Sale: regular price, S–XL ($, empty = no sale)<input type="number" min="0" step="0.01" value={f.compare} onChange={e=>setF({...f,compare:e.target.value})} placeholder="e.g. 25.00"/></label>
       <label>Extra for 2XL ($)<input type="number" min="0" step="0.01" value={f['2XL']} onChange={e=>setF({...f,'2XL':e.target.value})}/></label>
       <label>Extra for 3XL ($)<input type="number" min="0" step="0.01" value={f['3XL']} onChange={e=>setF({...f,'3XL':e.target.value})}/></label>
+      <label>Extra for 4XL ($)<input type="number" min="0" step="0.01" value={f['4XL']} onChange={e=>setF({...f,'4XL':e.target.value})}/></label>
+      <label>Extra for 5XL ($)<input type="number" min="0" step="0.01" value={f['5XL']} onChange={e=>setF({...f,'5XL':e.target.value})}/></label>
     </div>
     {a.error&&<div className="adm-error">{a.error}</div>}
     <div className="adm-modalactions"><button type="button" className="adm-light" onClick={onClose}>Cancel</button><button type="submit" className="adm-purple" disabled={a.busy}>{a.busy?'Saving…':'Apply to all variants'}</button></div>
@@ -513,7 +515,9 @@ function ContentForm({initial,manage}:{initial:Record<string,unknown>;manage:boo
   const [chart,setChart]=useState<Record<string,ChartRow[]>>((initial.size_chart as Record<string,ChartRow[]>)||{});
   const [type,setType]=useState('tshirt');
   const a=useAction(),[saved,setSaved]=useState(false);
-  const rowsFor=(t:string)=>SIZE_LIST.map(s=>chart[t]?.find(r=>r.size===s)||{size:s,chest:0,length:0});
+  // sizes each product type comes in (T-Shirt S-5XL, Tank Top XS-5XL, others S-3XL)
+  const rangeOf=(t:string)=>t==='tshirt'?SIZE_LIST.slice(1):t==='tank_top'?SIZE_LIST:SIZE_LIST.slice(1,7);
+  const rowsFor=(t:string)=>rangeOf(t).map(s=>chart[t]?.find(r=>r.size===s)||{size:s,chest:0,length:0});
   function setCell(size:string,k:'chest'|'length',val:string){
     setChart(c=>({...c,[type]:rowsFor(type).map(r=>r.size===size?{...r,[k]:Number(val)}:r)}));
   }

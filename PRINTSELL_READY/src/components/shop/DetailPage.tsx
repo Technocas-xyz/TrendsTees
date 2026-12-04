@@ -73,8 +73,8 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
             <h2>Size guide{product?': '+product.product_name:''}</h2>
             <p>Unisex regular fit. If you&apos;re between sizes, or like a roomier look, choose the larger size.</p>
             {(()=>{const sizeRows=(product&&sizeChart[product.product_type])||sizeChart.tshirt||SIZE_CHART;return sizeRows.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">{product?.product_type==='sweatpants'?'Waist, flat (in)':'Chest width (in)'}</th><th scope="col">{product?.product_type==='sweatpants'?'Inseam (in)':'Length (in)'}</th></tr></thead>
-              <tbody>{sizeRows.filter(r=>!isHiddenSize(r.size)).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
-              <p><b>Sizes:</b> {SIZES.join(', ')}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
+              <tbody>{sizeRows.filter(r=>!isHiddenSize(r.size)&&Number(r.chest)>0).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
+              <p><b>Sizes:</b> {product?.product_type==='tshirt'?'S–5XL':product?.product_type==='tank_top'?'XS–5XL':'S–3XL'}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
             <h3>How to measure</h3>
             <p>Lay a tee that fits you well flat. <b>Chest:</b> measure straight across, 1 inch below the armpits. <b>Length:</b> measure from the highest point of the shoulder to the bottom hem.</p>
           </div>}
@@ -125,7 +125,9 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   const styles=products.filter(p=>p.product_type===current?.product_type);
   const bySize=(s:string)=>forColor.find(x=>x.size_code.toUpperCase()===s);
   const variant=size?bySize(size):undefined;
-  const sizes=[...SIZES,...forColor.map(x=>x.size_code.toUpperCase()).filter(s=>!SIZES.includes(s))];
+  // only the sizes this product comes in (any color), smallest to largest
+  const has=new Set(variants.map(x=>x.size_code.toUpperCase()));
+  const sizes=[...SIZES.filter(s=>has.has(s)),...[...has].filter(s=>!SIZES.includes(s))];
   const colorInfo=colors.find(c=>c.color_name===color);
   const prices=(forColor.length?forColor:variants).map(x=>Number(x.customer_price));
   const price=variant?Number(variant.customer_price):prices.length?Math.min(...prices):d.price;

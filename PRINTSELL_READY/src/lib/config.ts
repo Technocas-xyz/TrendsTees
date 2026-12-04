@@ -74,10 +74,10 @@ export const DELIVERY_BUSINESS_DAYS = {min:5, max:8};
 // Fill in with the real measurements of your blank shirts, in inches, e.g. {size:'M', chest:20, length:29}.
 export const SIZE_CHART:{size:string; chest:number; length:number}[] = [];
 
-// Sizes customers can see and choose, in display order. XS is not sold: it never appears in the
-// listing filters, facet counts or product size selectors, even if the API returns it.
-export const SIZES = ['S','M','L','XL','2XL','3XL'];
-export const HIDDEN_SIZES = ['XS'];
+// Sizes customers can see and choose, in display order. Each product only shows the sizes it has
+// (T-Shirt S-5XL, Tank Top XS-5XL, Hoodie / Sweatshirt / Sweatpants S-3XL).
+export const SIZES = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
+export const HIDDEN_SIZES:string[] = [];
 export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZES.includes(code.trim().toUpperCase());
 
 // ---- Mockups: everything about the blank shirt photos lives here ----
