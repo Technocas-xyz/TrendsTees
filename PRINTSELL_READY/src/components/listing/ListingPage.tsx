@@ -92,7 +92,9 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
     :pageText?pageText[2]
     :interest?.description||(typeNoun?'Original graphic '+typeNoun.toLowerCase()+', designed in-house by the PrintSteez team and printed just for you.':'Original graphic tees, designed in-house by the PrintSteez team and printed just for you.');
   // The banner image is only a background (the text is code), so it fits any title: search, hoodies, ...
-  const slug=(query.category||'all').toLowerCase();
+  // no interest chosen: the product's banner (product-hoodie.webp, product-tshirt.webp; all tees = T-Shirts banner)
+  const ptype=(query.product||'').toLowerCase().replace(/s$/,'').replace('t-shirt','tshirt');
+  const slug=(query.category||(ptype&&ptype!=='tshirt'?'product-'+ptype:'product-tshirt')).toLowerCase();
   // banner uploaded in admin first, then public/categories/<slug>.webp
   const heroImage=pageText?null:interest?.banner_url&&!query.niche?{slug,src:imageUrl(interest.banner_url)!,width:2400,height:533}:categoryImages.find(c=>c.slug===slug)||null;
   const heroCover=heroImage?null:imageUrl(interest?.cover_url);
