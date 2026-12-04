@@ -28,7 +28,7 @@ export function ShopAllPage({onWish,wishlist}:{onWish:(id:string)=>void;wishlist
   const wish={onWish,wishlist};
   return <main className="ps-home ps-shopall">
     <div className="ps-wrap">
-      <CategoryHero label="SHOP ALL" title="Graphic Tees" description="Every original PrintSteez design, on tees, hoodies, tank tops and more. Pick a collection or browse them all." image={null} cover={null}/>
+      <CategoryHero label="SHOP ALL" title="Graphic Tees" description="Every original PrintSteez design, on tees, hoodies, tank tops and more. Pick a collection or browse them all." image={{slug:'shop-all',src:'/categories/shop-all.webp',width:1600,height:533}} plain cover={null}/>
       <DesignRow id="sa-best" title="Best Sellers" subtitle="" href="/designs?sort=popular" linkText="See All" icon={dot('popcorn',0)} four hideWhenEmpty params={{sort:'popular',minOrders:1,limit:4}} {...wish}/>
       <DesignRow id="sa-new" title="New Arrivals" subtitle="" href="/designs?sort=newest" linkText="See All" icon={dot('tee',1)} four params={{sort:'newest',limit:4}} {...wish}/>
       {rows.map((r,n)=><DesignRow key={r.key} id={'sa-'+r.key} title={r.title} subtitle="" href={r.href} linkText="See All" icon={dot(r.slug,n+2)} four hideWhenEmpty params={{...r.params,limit:4}} {...wish}/>)}
