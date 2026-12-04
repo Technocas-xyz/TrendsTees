@@ -2,12 +2,12 @@
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,usePathname} from 'next/navigation';
-import {ChevronDown,Heart,Menu,Palette,Search,Shirt,ShoppingCart,Tag,Truck,UserRound,X} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ChevronDown,Heart,Menu,Palette,Search,Shirt,ShoppingCart,Tag,Truck,UserRound,X} from 'lucide-react';
 import {getInterests,getMe,logoutCustomer,type ApiInterest} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {PROMO_CODE,PROMO_TEXT,SHOW_PROMO_BANNER,collectionHref,productTypeHref} from '@/lib/config';
 import {useProductTypes} from './useProductTypes';
-import {InterestIcon} from './interestIcons';
+import {StickerIcon} from './stickerIcons';
 import {Logo} from './Logo';
 
 export type StoreUser={name:string;email:string}|null;
@@ -77,10 +77,6 @@ function TopBar(){
 export function shortName(name:string){return name.replace(/\s+collection$/i,'').trim()||name}
 
 
-// Colors of the round icons in the category bar (one after another)
-const ICON_COLORS=['#F97316','#EC4899','#14B8A6','#EAB308','#8B5CF6','#22C55E','#EF4444','#3B82F6','#F59E0B','#06B6D4'];
-const PRODUCT_IMG:Record<string,string>={tshirt:'/products/tshirt.webp',hoodie:'/products/hoodie.webp',sweatshirt:'/products/sweatshirt.webp',tanktop:'/products/tanktop.webp',sweatpants:'/products/sweatpants.webp'};
-
 export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   const {collections}=useStore();
   const [q,setQ]=useState(''),[menu,setMenu]=useState(false);
@@ -90,7 +86,6 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   // Interests: the category bar and the Shop menu both use them
   useEffect(()=>{getInterests().then(setInterests).catch(()=>setInterests([]))},[]);
   const close=()=>setMenu(false);
-  const panel=useDismiss(menu,close);
   // Collections in the Shop menu: the collections from admin plus every interest, A to Z, each name once
   // ("Anime Collection" and the Anime interest are the same entry; the word "Collection" is left out)
   const collectionsMenu:[string,string][]|null=interests&&(()=>{
@@ -107,8 +102,8 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
   return <>
     <TopBar/>
     <header className="ps-header">
-      <div className="ps-header-main" ref={panel}>
-        <button type="button" className="ps-burger" aria-expanded={menu} aria-controls="ps-nav" onClick={()=>setMenu(m=>!m)}>{menu?<X/>:<Menu/>}<span>Shop</span></button>
+      <div className="ps-header-main">
+        <button type="button" className="ps-burger" aria-expanded={menu} aria-controls="ps-drawer" onClick={()=>setMenu(true)}><Menu/><span>Shop</span></button>
         <Logo/>
         <form className="ps-search" role="search" onSubmit={e=>{e.preventDefault();close();router.push('/designs?search='+encodeURIComponent(q))}}>
           <input aria-label="Search designs" placeholder="Search graphic tees, designs..." value={q} onChange={e=>setQ(e.target.value)}/>
@@ -122,35 +117,73 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
             <b className="ps-cart-label">Cart</b>
           </Link>
         </div>
-        {/* "Shop" menu: opens under the header on every screen size */}
-        <nav id="ps-nav" className={'ps-shopmenu'+(menu?' open':'')} aria-label="Shop">
-          <div className="ps-shopmenu-col">
-            <h3>Shop</h3>
-            <Link href="/designs" onClick={close}>Shop All Designs</Link>
-            <Link href="/designs?sort=newest" onClick={close}>New Arrivals</Link>
-            <Link href="/designs?sort=popular" onClick={close}>Bestsellers</Link>
-            <Link href="/designs?sale=1" onClick={close} className="orange">Sale</Link>
-            <h3>Products</h3>
-            {(types||[]).map(t=><Link key={t.slug} href={productTypeHref(t.slug)} onClick={close}>{t.label}</Link>)}
-          </div>
-          <div className="ps-shopmenu-col wide">
-            <h3>Collections</h3>
-            <div className="ps-shopmenu-grid">{collectionsMenu===null?<span className="ps-dd-note">Loading…</span>:collectionsMenu.map(([text,href])=><Link key={text} href={href} onClick={close}>{text}</Link>)}</div>
-          </div>
-        </nav>
       </div>
-      {/* Category bar like TeePublic: Shop All Designs + interest icons | See All Products + product icons */}
+      {/* Category bar: Shop All Designs + interest stickers | See All Products + product stickers */}
       <nav className="ps-iconbar" aria-label="Categories and products">
         <div className="ps-iconbar-inner">
           <Link href="/designs" className="ps-iconbar-box">Shop All<br/>Designs</Link>
-          {barInterests.map((i,n)=><Link key={i.category_slug} href={'/designs?category='+encodeURIComponent(i.category_slug)} className="ps-iconbar-item">
-            <span className="ps-iconbar-icon" style={{background:ICON_COLORS[n%ICON_COLORS.length]}}><InterestIcon slug={i.category_slug} size={18}/></span>{i.category_name}</Link>)}
+          {barInterests.map(i=><Link key={i.category_slug} href={'/designs?category='+encodeURIComponent(i.category_slug)} className="ps-iconbar-item">
+            <StickerIcon slug={i.category_slug} size={30}/>{i.category_name}</Link>)}
           <span className="ps-iconbar-sep" aria-hidden="true"/>
           <Link href="/designs?view=all" className="ps-iconbar-box">See All<br/>Products</Link>
           {(types||[]).map(t=><Link key={t.slug} href={productTypeHref(t.slug)} className="ps-iconbar-item">
-            <span className="ps-iconbar-pic"><img src={PRODUCT_IMG[t.slug]||PRODUCT_IMG.tshirt} alt="" loading="lazy"/></span>{t.label}</Link>)}
+            <StickerIcon slug={t.slug} size={30}/>{t.label}</Link>)}
         </div>
       </nav>
     </header>
+    <ShopDrawer open={menu} onClose={close} interests={interests} collectionsMenu={collectionsMenu} types={types}/>
   </>;
+}
+
+// ---- "☰ Shop" drawer: slides in from the left over a dimmed page ----
+// Main view: big links (Shop Designs, Collections, Apparel), quick links, Popular Products tiles,
+// and a "Shop All Designs" button at the bottom. The arrow links open a list inside the drawer.
+type View='main'|'designs'|'collections'|'apparel';
+function ShopDrawer({open,onClose,interests,collectionsMenu,types}:{open:boolean;onClose:()=>void;interests:ApiInterest[]|null;collectionsMenu:[string,string][]|null;types:{slug:string;label:string}[]|null}){
+  const [view,setView]=useState<View>('main');
+  useEffect(()=>{if(!open)setView('main')},[open]);
+  // Escape closes; the page does not scroll behind the open drawer
+  useEffect(()=>{
+    if(!open)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};
+    document.addEventListener('keydown',onKey);
+    const old=document.body.style.overflow;document.body.style.overflow='hidden';
+    return()=>{document.removeEventListener('keydown',onKey);document.body.style.overflow=old};
+  },[open,onClose]);
+  const big=(v:View,title:string,sub:string)=><button type="button" className="ps-drawer-big" onClick={()=>setView(v)}>
+    <span><b>{title}</b><small>{sub}</small></span><ArrowRight aria-hidden="true"/></button>;
+  const lists:Record<Exclude<View,'main'>,{title:string;items:{label:string;href:string;slug:string}[]|null}>={
+    designs:{title:'Shop Designs',items:interests&&interests.map(i=>({label:i.category_name,href:'/designs?category='+encodeURIComponent(i.category_slug),slug:i.category_slug}))},
+    collections:{title:'Collections',items:collectionsMenu&&collectionsMenu.map(([label,href])=>({label,href,slug:label.toLowerCase().replace(/[^a-z]+/g,'-')}))},
+    apparel:{title:'Apparel',items:types&&types.map(t=>({label:t.label,href:productTypeHref(t.slug),slug:t.slug}))},
+  };
+  return <div className={'ps-drawer-wrap'+(open?' open':'')} aria-hidden={!open}>
+    <div className="ps-drawer-dim" onClick={onClose}/>
+    <aside id="ps-drawer" className="ps-drawer" role="dialog" aria-modal="true" aria-label="Shop menu">
+      <div className="ps-drawer-top">
+        {view==='main'?<Logo/>:<button type="button" className="ps-drawer-back" onClick={()=>setView('main')}><ArrowLeft aria-hidden="true"/>Back</button>}
+        <button type="button" className="ps-drawer-x" aria-label="Close menu" onClick={onClose}><X/></button>
+      </div>
+      <div className="ps-drawer-body">
+        {view==='main'?<>
+          {big('designs','Shop Designs','Every category, from Funny to Fantasy')}
+          {big('collections','Collections','Themed drops picked by our team')}
+          {big('apparel','Apparel','Tees, hoodies, tank tops and more')}
+          <div className="ps-drawer-quick">
+            <Link href="/designs?sort=newest" onClick={onClose}>New Arrivals</Link>
+            <Link href="/designs?sort=popular" onClick={onClose}>Bestsellers</Link>
+            <Link href="/designs?sale=1" onClick={onClose} className="orange">Sale</Link>
+          </div>
+          <h3 className="ps-drawer-h">Popular Products</h3>
+          <div className="ps-drawer-tiles">{(types||[]).map(t=><Link key={t.slug} href={productTypeHref(t.slug)} onClick={onClose} className="ps-drawer-tile">
+            <span>{t.label}</span><StickerIcon slug={t.slug} size={40}/></Link>)}</div>
+        </>:<>
+          <h3 className="ps-drawer-title">{lists[view].title}</h3>
+          <div className="ps-drawer-list">{lists[view].items===null?<span className="ps-dd-note">Loading…</span>:lists[view].items!.map(it=>
+            <Link key={it.href} href={it.href} onClick={onClose}><StickerIcon slug={it.slug} size={28}/>{it.label}</Link>)}</div>
+        </>}
+      </div>
+      <div className="ps-drawer-foot"><Link href="/designs" onClick={onClose} className="ps-drawer-all">Shop All Designs</Link></div>
+    </aside>
+  </div>;
 }
