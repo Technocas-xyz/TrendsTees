@@ -266,3 +266,6 @@
 .adm-faqrow input,.adm-faqrow textarea{border:1px solid #e0e3eb;border-radius:6px;padding:9px 10px;font:inherit;width:100%}
 @media(max-width:700px){.adm-faqrow{grid-template-columns:1fr}}
 .adm-rowactions label.adm-light,.adm-imagerow label.adm-light{display:inline-flex;align-items:center;gap:6px}
+.adm-taxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:10px}
+.adm-taxgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600}
+.adm-taxgrid input{width:100%;padding:6px 8px;border:1px solid var(--adm-line,#E5E7EB);border-radius:6px}

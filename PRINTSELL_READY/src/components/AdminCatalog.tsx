@@ -389,6 +389,9 @@ function StoreSettingsForm({initial,manage}:{initial:Record<string,unknown>;mana
     delivery_business_days:days('delivery_business_days'),announcement_text:String(initial.announcement_text??''),
     support_email:String(initial.support_email??''),support_phone:String(initial.support_phone??''),
     low_stock_threshold:String(initial.low_stock_threshold??25),social:{...(initial.social_links as Record<string,string>||{})},
+    sales_tax_enabled:initial.sales_tax_enabled===true,
+    // percent per state code, kept as text while typing
+    sales_tax_rates:Object.fromEntries(Object.entries((initial.sales_tax_rates as Record<string,number>)||{}).map(([k,v])=>[k,String(v)])) as Record<string,string>,
   });
   const a=useAction(),[saved,setSaved]=useState(false);
   const daysInput=(k:'standard_shipping_days'|'express_shipping_days'|'delivery_business_days',which:'min'|'max')=>
@@ -400,6 +403,8 @@ function StoreSettingsForm({initial,manage}:{initial:Record<string,unknown>;mana
       express_shipping_enabled:f.express_shipping_enabled,express_shipping_price:Number(f.express_shipping_price),express_shipping_days:f.express_shipping_days,
       delivery_business_days:f.delivery_business_days,announcement_text:f.announcement_text,support_email:f.support_email,support_phone:f.support_phone,
       low_stock_threshold:Math.floor(Number(f.low_stock_threshold)),social_links:f.social,
+      sales_tax_enabled:f.sales_tax_enabled,
+      sales_tax_rates:Object.fromEntries(Object.entries(f.sales_tax_rates).map(([k,v])=>[k,Number(v)||0])),
     }));
     if(r)setSaved(true);
   }
@@ -416,6 +421,13 @@ function StoreSettingsForm({initial,manage}:{initial:Record<string,unknown>;mana
         <label>Low stock alert at (units)<input type="number" min="0" step="1" value={f.low_stock_threshold} disabled={!manage} onChange={e=>setF({...f,low_stock_threshold:e.target.value})}/></label>
       </div>
       <p className="adm-muted">Checkout, the cart, the free-shipping bar and the help pages all use these values right away.</p>
+    </section>
+    <section className="adm-panel"><h2>Sales tax</h2>
+      <label className="adm-check"><input type="checkbox" checked={f.sales_tax_enabled} disabled={!manage} onChange={e=>setF({...f,sales_tax_enabled:e.target.checked})}/><span>Charge sales tax at checkout (by the shipping state)</span></label>
+      <p className="adm-muted">Percent per state, on the items after discounts (not on shipping). These are the statewide base rates: check them with your accountant. 0 = no tax in that state.</p>
+      <div className="adm-taxgrid">{Object.keys(f.sales_tax_rates).sort().map(code=>
+        <label key={code}>{code}<input type="number" min="0" max="20" step="0.001" value={f.sales_tax_rates[code]} disabled={!manage||!f.sales_tax_enabled}
+          onChange={e=>setF({...f,sales_tax_rates:{...f.sales_tax_rates,[code]:e.target.value}})}/></label>)}</div>
     </section>
     <section className="adm-panel"><h2>Top bar and contact</h2>
       <div className="adm-formgrid">

@@ -403,7 +403,8 @@ base AS (
             SELECT COUNT(*) FROM reviews r WHERE r.design_id = d.design_id AND r.status = 'approved'
         ) AS rating_count,
         -- light / dark / mixed: the card hides shirt colors the artwork would disappear on
-        COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone
+        COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone,
+        d.art_color   -- average color of the artwork: the card picks a shirt color that stands out
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
     LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
@@ -824,9 +825,10 @@ def get_design(public_design_code: uuid.UUID):
                 # Artwork tone (light / dark / mixed): measured on the first view after a new image, admin can override
                 import design_colors
                 design_colors.refresh_tones(cursor, design["design_id"])
-                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone FROM designs "
+                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone, art_color FROM designs "
                                "WHERE design_id = %s", (design["design_id"],))
-                design["art_tone"] = cursor.fetchone()["art_tone"]
+                tone_row = cursor.fetchone()
+                design["art_tone"], design["art_color"] = tone_row["art_tone"], tone_row["art_color"]
 
                 # Step 2: products enabled for this design, with the cheapest active variant price
                 cursor.execute(
@@ -1588,9 +1590,20 @@ def check_promo(cursor, code, subtotal, email=None, lock=False):
     return promo
 
 
+def tax_settings(cursor):
+    # Sales tax from admin > Settings (percent per US state). When it is switched off there,
+    # the old .env values are used (TAX_MODE=flat + TAX_RATES_JSON with fractions like 0.0725).
+    st = read_settings(cursor, ["sales_tax_enabled", "sales_tax_rates"])
+    if st.get("sales_tax_enabled") is True:
+        rates = st.get("sales_tax_rates") or {}
+        return "flat", {k.upper(): Decimal(str(v)) / 100 for k, v in rates.items()}
+    return TAX_MODE, {k: Decimal(str(v)) for k, v in TAX_RATES.items()}
+
+
 def tax_rate_for(cursor, country_code, state_region):
-    # Flat sales tax: TAX_MODE=flat and a rate for the US state in TAX_RATES_JSON, else 0
-    if TAX_MODE != "flat" or not state_region or (country_code or "").upper() != "US":
+    # Sales tax rate of the shipping state (0 when tax is off, outside the US, or the state has no rate)
+    mode, rates = tax_settings(cursor)
+    if mode != "flat" or not state_region or (country_code or "").upper() != "US":
         return Decimal("0")
     cursor.execute(
         """
@@ -1601,8 +1614,8 @@ def tax_rate_for(cursor, country_code, state_region):
         (state_region.strip(), state_region.strip()),
     )
     row = cursor.fetchone()
-    rate = TAX_RATES.get(row["state_code"].upper()) if row else None
-    return Decimal(str(rate)) if rate else Decimal("0")
+    rate = rates.get(row["state_code"].upper()) if row else None
+    return rate if rate else Decimal("0")
 
 
 def calculate_quote(cursor, cart_id, shipping_method_code, promo_code=None, email=None, lock_promo=False,
@@ -1799,7 +1812,7 @@ def get_cart_quote(
                     "promo_message": quote["promo_message"],
                     "shipping_amount": quote["shipping_amount"],
                     "tax_total": quote["tax_total"],
-                    "tax_mode": TAX_MODE,
+                    "tax_mode": tax_settings(cursor)[0],
                     "payment_mode": PAYMENT_MODE,
                     "total": quote["total"],
                     "estimated_delivery_start": quote["estimated_delivery_start"],
