@@ -162,7 +162,7 @@ def get_product_variants(product_id: int):
                     WHERE pv.product_id = %s AND pv.variant_status = 'active'
                     ORDER BY
                         pv.color_name,
-                        array_position(ARRAY['XS','S','M','L','XL','2XL','3XL']::text[], pv.size_code::text),
+                        array_position(ARRAY['XS','S','M','L','XL','2XL','3XL','4XL','5XL']::text[], pv.size_code::text),
                         pv.size_code
                     """,
                     (product_id,),
@@ -319,7 +319,7 @@ def get_interest_niches(category_slug: str):
 
 
 # Sizes in display order; any other size code is listed after these, alphabetically
-SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL"]
+SIZE_ORDER = ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"]
 # Most values accepted in one sizes / colors filter
 MAX_FILTER_VALUES = 20
 
