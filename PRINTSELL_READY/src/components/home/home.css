@@ -433,3 +433,20 @@ footer.ps-footer{display:block;background:var(--ps-navy);color:#E5E7EB;padding:0
 @media(prefers-reduced-motion:reduce){.ps-drawer,.ps-drawer-dim,.ps-sticker{transition:none}}
 /* stickers on the dark header and drawer get a thin white border, like a real sticker */
 .ps-iconbar .ps-sticker,.ps-drawer .ps-sticker{filter:drop-shadow(1.2px 0 0 #fff) drop-shadow(-1.2px 0 0 #fff) drop-shadow(0 1.2px 0 #fff) drop-shadow(0 -1.2px 0 #fff) drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+
+/* ---- Category bar, refined: equal slots, soft round tiles behind the stickers ---- */
+.ps-iconbar{background:linear-gradient(180deg,#17132E 0%,#1F1840 100%);border-top:1px solid rgba(255,255,255,.06);box-shadow:0 6px 18px rgba(23,19,46,.18)}
+.ps-iconbar-inner{gap:6px;padding:10px var(--ps-gutter) 12px}
+.ps-iconbar-item{width:78px;gap:6px;padding:4px 0;border-radius:12px;font-size:11.5px;font-weight:600;color:#E9E5FF;letter-spacing:.1px}
+.ps-iconbar-item .ps-sticker{width:28px;height:28px}
+.ps-iconbar-item::before{content:none}
+.ps-iconbar-item>svg{box-sizing:content-box;padding:7px;border-radius:50%;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ps-iconbar-item:hover{color:#fff}
+.ps-iconbar-item:hover>svg{background:rgba(167,139,250,.22);box-shadow:inset 0 0 0 1px rgba(196,181,253,.55)}
+.ps-iconbar-box{align-self:center;margin:0 6px;padding:8px 14px;border:0;border-radius:10px;background:var(--ps-purple);font-size:11.5px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.ps-iconbar-box:hover{background:var(--ps-orange)}
+.ps-iconbar-sep{height:44px;margin:0 8px;background:rgba(255,255,255,.14)}
+@media(max-width:899px){.ps-iconbar-item{width:68px}.ps-iconbar-inner{gap:2px}}
+.ps-iconbar .ps-sticker{filter:none}
+.ps-iconbar-item>svg{background:#EDE9FE;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.ps-iconbar-item:hover>svg{background:#FFEDD5;box-shadow:0 2px 0 rgba(0,0,0,.35),0 0 0 3px rgba(249,115,22,.45)}

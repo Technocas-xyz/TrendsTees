@@ -96,7 +96,12 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
     return [...seen.values()].sort((a,b)=>a[0].localeCompare(b[0]));
   })();
   // Category bar: the interests with the most designs (like TeePublic's Christmas, Music, Movies, ...)
-  const barInterests=(interests||[]).filter(i=>(i.design_count??1)>0).sort((a,b)=>(b.design_count||0)-(a.design_count||0)).slice(0,9);
+  // Category bar: a fixed, short list (in this order) of interests that have designs; long names are left out
+  // (they are still in the Shop menu). Others fill the gaps if some of these are missing.
+  const BAR=['funny','animals','anime','gaming','music','movies','food','vintage','astrology','self-care','sports','fantasy'];
+  const withDesigns=(interests||[]).filter(i=>(i.design_count??1)>0&&i.category_name.length<=12);
+  const barInterests=[...BAR.map(slug=>withDesigns.find(i=>i.category_slug===slug)).filter((i):i is ApiInterest=>!!i),
+    ...withDesigns.filter(i=>!BAR.includes(i.category_slug)).sort((a,b)=>(b.design_count||0)-(a.design_count||0))].slice(0,9);
   // Only product types that have an active product
   const types=useProductTypes();
   return <>
