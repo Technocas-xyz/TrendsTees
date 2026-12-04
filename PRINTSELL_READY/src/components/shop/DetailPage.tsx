@@ -6,7 +6,7 @@ import {getDesign,getDesigns,getVariants,suitsArt,toDesign,type ApiDesign,type A
 import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
 import {ShareButtons} from './ShareButtons';
-import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize,mockupKey} from '@/lib/config';
+import {PRODUCTION_TIME,RETURN_DAYS,SHIPS_TO,SIZES,SIZE_CHART,isHiddenSize,mockupKey,MOCKUP_AREAS} from '@/lib/config';
 import {useStore as useSiteStore} from '@/lib/store';
 import {ProductCard,ProductCardSkeleton} from '@/components/home/ProductCard';
 import {Newsletter} from '@/components/home/HomeSections';
@@ -101,6 +101,8 @@ const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',sweatsh
 
 function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:ApiProduct[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
   const [fit,setFit]=useState<'men'|'women'>('men');
+  // Women fit: the women's photo of this product when there is one (MOCKUP_AREAS '<key>_women')
+  const fitMock={...mock,product:fit==='women'&&MOCKUP_AREAS[mock.product+'_women']?mock.product+'_women':mock.product};
   const {deliveryDays}=useStore();
   const v=useApi(()=>getVariants(productId),'variants|'+productId);
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
@@ -149,11 +151,11 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
     <div className="sh-gallery">
       <div className="sh-thumbs" role="group" aria-label="Views">
         {shown.map(c=><button key={c.color_name} type="button" className={'sh-thumb'+(view==='tee'&&c.color_name===color?' on':'')} onClick={()=>pickColor(c.color_name)} aria-label={c.color_name+' tee'}>
-          <ColorTee {...mock} hex={c.color_hex} colorName={c.color_name} image={d.image}/></button>)}
+          <ColorTee {...fitMock} hex={c.color_hex} colorName={c.color_name} image={d.image}/></button>)}
         {d.image&&<button type="button" className={'sh-thumb art'+(view==='art'?' on':'')} onClick={()=>setView('art')} aria-label="Artwork only"><img src={d.image} alt=""/></button>}
       </div>
       <div className="sh-main-pic">
-        {view==='art'&&d.image?<img className="sh-art" src={d.image} alt={d.name+' artwork'}/>:<ColorTee {...mock} hex={colorInfo?.color_hex} colorName={color||null} image={d.image} alt={d.name+(color?' on a '+color.toLowerCase()+' '+productName.toLowerCase():'')}/>}
+        {view==='art'&&d.image?<img className="sh-art" src={d.image} alt={d.name+' artwork'}/>:<ColorTee {...fitMock} hex={colorInfo?.color_hex} colorName={color||null} image={d.image} alt={d.name+(color?' on a '+color.toLowerCase()+' '+productName.toLowerCase():'')}/>}
         <button type="button" className="ps-heart sh-heart" aria-pressed={wished} aria-label={(wished?'Remove from wishlist: ':'Add to wishlist: ')+d.name} onClick={()=>onWish(d.id)}>
           <Heart size={18} strokeWidth={2.2} fill={wished?'#e11d48':'none'} color={wished?'#e11d48':'#111827'}/></button>
       </div>

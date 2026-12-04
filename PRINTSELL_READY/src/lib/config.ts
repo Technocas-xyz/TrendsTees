@@ -90,6 +90,9 @@ export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZ
 export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; width:number}> = {
   tshirt: {file:'tee', center:44, cx:50, width:50},
   tshirt_vneck: {file:'vneck', center:47, cx:50, width:48},   // V-Neck style
+  // Women fit photos (wider flat-lay shots, so the artwork is a smaller share of the photo)
+  tshirt_women: {file:'tee-women', center:45, cx:50, width:44},
+  tshirt_vneck_women: {file:'vneck-women', center:47, cx:50, width:44},
   hoodie: {file:'hoodie', center:43, cx:50, width:40},
   sweatshirt: {file:'sweatshirt', center:44, cx:50, width:42},  // placeholder drawing until a real photo is added
   tank_top: {file:'tank', center:46, cx:50, width:42},
