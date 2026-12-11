@@ -52,6 +52,7 @@ export function DesignRow({id,title,subtitle,href,linkText,params,badge,flame,ic
 const TYPE_TEXT:Record<string,{text:string;img:string}>={
   tshirt:{text:'Classic graphic tees for every style.',img:'/products/tshirt.webp'},
   hoodie:{text:'Cozy comfort with bold designs.',img:'/products/hoodie.webp'},
+  longsleeve:{text:'Long sleeves for cooler days.',img:'/products/longsleeve.webp'},
   tanktop:{text:'Light and easy for warm days.',img:'/products/tanktop.webp'},
   sweatpants:{text:'Comfy joggers with a bold leg print.',img:'/products/sweatpants.webp'},
   sweatshirt:{text:'Everyday comfort, original designs.',img:'/products/sweatshirt.webp'},

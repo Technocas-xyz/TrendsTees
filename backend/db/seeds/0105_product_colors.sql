@@ -179,7 +179,17 @@ INSERT INTO wanted_colors VALUES
   ('sweatpants', 0, 'Black', '#111111', 'BLACK'),
   ('sweatpants', 1, 'Blue', '#2464EA', 'BLUE'),
   ('sweatpants', 2, 'Grey', '#9CA2AE', 'GREY'),
-  ('sweatpants', 3, 'White', '#FFFFFF', 'WHITE');
+  ('sweatpants', 3, 'White', '#FFFFFF', 'WHITE'),
+  ('long_sleeve', 0, 'Black', '#111111', 'BLACK'),
+  ('long_sleeve', 1, 'White', '#FFFFFF', 'WHITE'),
+  ('long_sleeve', 2, 'Grey', '#9CA2AE', 'GREY'),
+  ('long_sleeve', 3, 'Athletic Heather', '#B3B4B6', 'ATHLETICHEATHER'),
+  ('long_sleeve', 4, 'Dark Grey Heather', '#3F444A', 'DARKGREYHEATHER'),
+  ('long_sleeve', 5, 'Navy', '#1F2B45', 'NAVY'),
+  ('long_sleeve', 6, 'Purple', '#7C23CD', 'PURPLE'),
+  ('long_sleeve', 7, 'Rose Red', '#C2175B', 'ROSERED'),
+  ('long_sleeve', 8, 'Red', '#D92727', 'RED'),
+  ('long_sleeve', 9, 'Apricot', '#F4C7A0', 'APRICOT');
 
 -- 1) Archive colors that are not in the list for that product type
 UPDATE public.product_variants v SET variant_status = 'archived'

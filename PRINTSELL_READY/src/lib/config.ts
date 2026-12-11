@@ -45,6 +45,7 @@ export const findCollection = (slug:string) => COLLECTIONS.find(c => c.slug === 
 export const PRODUCT_TYPES:{slug:string; label:string; api:string}[] = [
   {slug:'tshirt', label:'T-Shirts', api:'tshirt'},
   {slug:'hoodie', label:'Hoodies', api:'hoodie'},
+  {slug:'longsleeve', label:'Long Sleeves', api:'long_sleeve'},
   {slug:'sweatshirt', label:'Sweatshirts', api:'sweatshirt'},
   {slug:'tanktop', label:'Tank Tops', api:'tank_top'},
   {slug:'sweatpants', label:'Sweatpants', api:'sweatpants'},
@@ -88,13 +89,15 @@ export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZ
 //   width  = artwork width at 100% scale, % of the photo width
 // The artwork grows and shrinks around the center, so it always stays in the middle of the chest.
 export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; width:number}> = {
-  tshirt: {file:'tee', center:44, cx:50, width:50},
+  tshirt: {file:'tee', center:41, cx:50, width:40},
   tshirt_vneck: {file:'vneck', center:47, cx:50, width:48},   // V-Neck style
-  // Women fit photos (wider flat-lay shots, so the artwork is a smaller share of the photo)
-  tshirt_women: {file:'tee-women', center:45, cx:50, width:44},
+  // Women fit photos (narrower body, so the artwork is a smaller share of the photo)
+  tshirt_women: {file:'tee-women', center:42, cx:50, width:32},
   tshirt_vneck_women: {file:'vneck-women', center:47, cx:50, width:44},
-  hoodie: {file:'hoodie', center:47, cx:50, width:36},  // chest: a little below the hood, above the pocket
+  hoodie: {file:'hoodie', center:46, cx:50, width:36},  // chest: a little below the hood, above the pocket
   sweatshirt: {file:'sweatshirt', center:44, cx:50, width:42},  // placeholder drawing until a real photo is added
+  long_sleeve: {file:'longsleeve', center:40, cx:50, width:36},
+  long_sleeve_women: {file:'longsleeve-women', center:41, cx:50, width:31},
   tank_top: {file:'tank', center:46, cx:50, width:42},
   sweatpants: {file:'sweatpants', center:30, cx:64, width:18},  // left leg (right side of the photo)
 };
