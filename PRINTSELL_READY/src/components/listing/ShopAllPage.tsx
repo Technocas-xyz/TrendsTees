@@ -19,12 +19,12 @@ export function ShopAllPage({onWish,wishlist}:{onWish:(id:string)=>void;wishlist
   const {collections}=useStore();
   const interests=useApi(getInterests,'interests');
   // One row per name: collections first (admin order), then interests with designs (most designs first)
-  const rows:{key:string;title:string;slug:string;href:string;params:{collection?:string;category?:string}}[]=[];
+  const rows:{key:string;title:string;slug:string;href:string;params:{collection?:string;categorySlug?:string}}[]=[];
   const seen=new Set<string>();
   const add=(r:typeof rows[number])=>{const k=r.title.toLowerCase();if(!seen.has(k)){seen.add(k);rows.push(r)}};
   collections.forEach(c=>add({key:'c-'+c.slug,title:shortName(c.name),slug:c.slug,href:collectionHref(c),params:{collection:c.slug}}));
-  [...(interests.data||[])].filter(i=>(i.design_count??1)>0).sort((a,b)=>(b.design_count||0)-(a.design_count||0))
-    .forEach(i=>add({key:'i-'+i.category_slug,title:i.category_name,slug:i.category_slug,href:'/designs?category='+encodeURIComponent(i.category_slug),params:{category:i.category_slug}}));
+  [...(interests.data||[])].filter(i=>(i.design_count||0)>0).sort((a,b)=>(b.design_count||0)-(a.design_count||0))
+    .forEach(i=>add({key:'i-'+i.category_slug,title:i.category_name,slug:i.category_slug,href:'/designs?category='+encodeURIComponent(i.category_slug),params:{categorySlug:i.category_slug}}));
   const wish={onWish,wishlist};
   return <main className="ps-home ps-shopall">
     <div className="ps-wrap">
