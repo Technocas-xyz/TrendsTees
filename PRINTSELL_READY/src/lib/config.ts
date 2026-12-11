@@ -93,7 +93,7 @@ export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; 
   // Women fit photos (wider flat-lay shots, so the artwork is a smaller share of the photo)
   tshirt_women: {file:'tee-women', center:45, cx:50, width:44},
   tshirt_vneck_women: {file:'vneck-women', center:47, cx:50, width:44},
-  hoodie: {file:'hoodie', center:43, cx:50, width:40},
+  hoodie: {file:'hoodie', center:47, cx:50, width:36},  // chest: a little below the hood, above the pocket
   sweatshirt: {file:'sweatshirt', center:44, cx:50, width:42},  // placeholder drawing until a real photo is added
   tank_top: {file:'tank', center:46, cx:50, width:42},
   sweatpants: {file:'sweatpants', center:30, cx:64, width:18},  // left leg (right side of the photo)
