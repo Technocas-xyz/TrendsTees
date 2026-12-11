@@ -161,6 +161,7 @@ def get_product_variants(product_id: int):
                     FROM product_variants pv
                     WHERE pv.product_id = %s AND pv.variant_status = 'active'
                     ORDER BY
+                        pv.color_order NULLS LAST,
                         pv.color_name,
                         array_position(ARRAY['XS','S','M','L','XL','2XL','3XL','4XL','5XL']::text[], pv.size_code::text),
                         pv.size_code
