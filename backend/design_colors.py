@@ -6,6 +6,7 @@
 # When the preview image changes, art_tone_file_id no longer matches and the tone is measured again.
 # The admin can override it per design (designs.art_tone_override: light / dark / all).
 
+import json
 import os
 import threading
 import time
@@ -29,7 +30,20 @@ def measure_tone(path):
         return "mixed", None
     n = len(pixels)
     main = "#%02x%02x%02x" % tuple(round(sum(p[i] for p in pixels) / n) for i in range(3))
-    return tone_of(pixels), main
+    return tone_of(pixels), main, palette_of(pixels)
+
+
+def palette_of(pixels):
+    # The artwork's main colors: up to 12 colors with their share of the artwork, as JSON
+    # [["#rrggbb", 0.31], ...]. The shop checks every shirt color against them: a shirt color close
+    # to a big part of the artwork hides that part, so it is not offered; the best one is shown first.
+    strip = Image.new("RGB", (len(pixels), 1))
+    strip.putdata([p[:3] for p in pixels])
+    small = strip.quantize(colors=12, method=Image.Quantize.MEDIANCUT)
+    pal = small.getpalette()
+    counts = sorted(small.getcolors(), reverse=True)
+    out = [["#%02x%02x%02x" % tuple(pal[i * 3:i * 3 + 3]), round(c / len(pixels), 3)] for c, i in counts if c / len(pixels) >= 0.01]
+    return json.dumps(out)
 
 
 def tone_of(pixels):
@@ -61,12 +75,12 @@ def refresh_tones(cursor, design_id=None):
     for row in cursor.fetchall():
         path = os.path.join(m.MEDIA_DIR, row["storage_key"])
         try:
-            tone, main = measure_tone(path)
+            tone, main, palette = measure_tone(path)
         except Exception as e:   # missing or unreadable file: show every color
             print("ART TONE:", row["design_id"], repr(e))
-            tone, main = "mixed", None
-        cursor.execute("UPDATE designs SET art_tone = %s, art_color = %s, art_tone_file_id = %s WHERE design_id = %s",
-                       (tone, main, row["preview_file_id"], row["design_id"]))
+            tone, main, palette = "mixed", None, None
+        cursor.execute("UPDATE designs SET art_tone = %s, art_color = %s, art_palette = %s, art_tone_file_id = %s "
+                       "WHERE design_id = %s", (tone, main, palette, row["preview_file_id"], row["design_id"]))
 
 
 # ---------------------------------------------------------------------------------------------
