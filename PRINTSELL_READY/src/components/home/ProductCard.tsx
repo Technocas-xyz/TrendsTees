@@ -40,6 +40,10 @@ function hashOf(text:string){let h=0;for(const ch of text)h=(h*31+ch.charCodeAt(
 // - one of the best 6 is picked per design, so neighbouring cards get different colors
 // - without color data: black or white (white artwork on black, black artwork on white)
 function pickTees(design:Design,index:number):{main:Tee;alt:Tee|null}{
+  // measured artwork colors: one of the 3 colors the artwork looks best on (same one every visit, so
+  // neighbouring cards are not all the same color), and the next good one on hover
+  const best=(design.bestSwatches||[]).filter(s=>rgb(s.hex)).slice(0,3);
+  if(design.palette&&best.length>1){const i=hashOf(design.id)%best.length;return {main:best[i],alt:best[(i+1)%best.length]}}
   const art=rgb(design.artColor);
   const options=(design.swatches||[]).filter(s=>rgb(s.hex));
   if(art&&options.length>1){

@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Check,Heart,Minus,Plus,Ruler,ShoppingCart,Truck} from 'lucide-react';
-import {getDesign,getDesigns,getVariants,suitsArt,toDesign,type ApiDesign,type ApiProduct,type ApiVariant} from '@/lib/api';
+import {getDesign,getDesigns,getVariants,suitableColors,toDesign,type ApiDesign,type ApiProduct,type ApiVariant} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {FreeLabel} from '@/components/home/FreeLabel';
 import {ShareButtons} from './ShareButtons';
@@ -111,8 +111,10 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   const variants=useMemo(()=>(v.data?.variants||[]).filter(x=>!isHiddenSize(x.size_code)),[v.data]);
   // one entry per color, in API order
   // only colors that suit the artwork (white artwork: no white shirts, black artwork: no black shirts)
-  const colors=useMemo(()=>variants.filter((x,i)=>variants.findIndex(y=>y.color_name===x.color_name)===i)
-    .filter(x=>suitsArt(x.color_hex,d.tone,!!d.darkImage)),[variants,d.tone,d.darkImage]);
+  // the colors the artwork shows well on (measured artwork colors), and the same colors best first
+  const artFit=useMemo(()=>suitableColors(variants.filter((x,i)=>variants.findIndex(y=>y.color_name===x.color_name)===i)
+    .map(x=>({...x,hex:x.color_hex})),d.palette||null,d.tone,!!d.darkImage),[variants,d.palette,d.tone,d.darkImage]);
+  const colors=artFit.ok;
   const [color,setColor]=useState(''),[size,setSize]=useState(''),[qty,setQty]=useState(1);
   const [view,setView]=useState<'tee'|'art'>('tee');
   const [busy,setBusy]=useState(false),[added,setAdded]=useState(false),[error,setError]=useState(''),[needSize,setNeedSize]=useState(false);
@@ -120,10 +122,10 @@ function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,a
   // first color: the one in the link (?color=, the card's shirt color), else the first in stock
   useEffect(()=>{if(!color&&colors.length){
     const wanted=new URLSearchParams(window.location.search).get('color');
-    const c=colors.find(c=>c.color_name===wanted)||colors.find(c=>variants.some(x=>x.color_name===c.color_name&&x.in_stock!==false))||colors[0];
+    const c=colors.find(c=>c.color_name===wanted)||artFit.best.find(c=>variants.some(x=>x.color_name===c.color_name&&x.in_stock!==false))||artFit.best[0];
     setColor(c.color_name)}},[colors]);
   // keep the chosen color when switching style/product if that product has it, else the first suitable color
-  useEffect(()=>{if(color&&colors.length&&!colors.some(c=>c.color_name===color))setColor(colors[0].color_name)},[colors]);
+  useEffect(()=>{if(color&&colors.length&&!colors.some(c=>c.color_name===color))setColor(artFit.best[0].color_name)},[colors]);
   const forColor=variants.filter(x=>x.color_name===color);
   // Product Type = one button per type (T-Shirt, Hoodie, ...); Style = the products of the chosen type (Classic, Heavyweight, ...)
   const current=products.find(p=>p.product_id===productId);

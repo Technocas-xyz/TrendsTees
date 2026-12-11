@@ -19,6 +19,7 @@ export type ApiDesign = {
   tags?:string[]; // detail endpoint
   art_tone?:'light'|'dark'|'mixed'|'all'; // which shirt colors suit the artwork (see suitsArt)
   art_color?:string|null; // average artwork color: the card picks a shirt color that stands out
+  art_palette?:string|null; // JSON [["#rrggbb", share], ...]: the artwork's main colors (see shirtScores)
 };
 
 // Full image URL for a path like "/media/designs/x.jpg" (null if there is no image)
@@ -528,7 +529,47 @@ export function suitsArt(hex:string|null|undefined, tone?:string|null, hasDarkIm
   return true;
 }
 
+// ---- Which shirt colors an artwork looks good on ----
+// The backend measures the artwork's main colors (art_palette). For each shirt color we add up the part of the
+// artwork that stays visible on it (artwork colors far enough from the shirt color) and how much the
+// brightness differs. Brown artwork on a Chocolate shirt: most of it disappears, so Chocolate is not offered.
+type Palette=[string,number][];
+function hexRgb(hex?:string|null):number[]|null{
+  const n=parseInt((hex||'').replace('#',''),16);
+  return hex&&!Number.isNaN(n)?[n>>16&255,n>>8&255,n&255]:null;
+}
+// Color difference 0 (same) .. ~1 (black vs white), weighted the way eyes see it ("redmean")
+function colorDiff(a:number[],b:number[]){
+  const r=(a[0]+b[0])/2,dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];
+  return Math.sqrt((2+r/256)*dr*dr+4*dg*dg+(2+(255-r)/256)*db*db)/765;
+}
+const luma=(c:number[])=>(0.299*c[0]+0.587*c[1]+0.114*c[2])/255;
+export function parsePalette(json?:string|null):Palette|null{
+  try{const p=JSON.parse(json||'');return Array.isArray(p)&&p.length?p:null}catch{return null}
+}
+// Score per shirt color: share of the artwork that stays visible (0..1) + a little for brightness contrast
+export function shirtScore(hex:string|null|undefined,palette:Palette):number{
+  const shirt=hexRgb(hex);if(!shirt)return 0;
+  let visible=0,contrast=0,total=0;
+  for(const [h,w] of palette){const c=hexRgb(h);if(!c)continue;total+=w;
+    if(colorDiff(c,shirt)>0.2)visible+=w;contrast+=w*Math.abs(luma(c)-luma(shirt))}
+  return total?visible/total+0.3*contrast/total:0;
+}
+// Classic shirt colors win a tie: they are shown first when the artwork looks great on them too
+const CLASSIC:Record<string,number>={Black:.15,White:.12,Navy:.1,'Sport Grey':.06,Grey:.06,Ash:.06,Natural:.06,Sand:.06};
+// The shirt colors that suit the artwork, in the original order, and the same colors best first.
+// A color is offered when at least 80% of the artwork stays visible on it; at least 5 colors are always offered.
+export function suitableColors<T extends {name?:string;color_name?:string;hex:string|null}>(list:T[],palette:Palette|null,tone?:string|null,hasDarkImage?:boolean):{ok:T[];best:T[]}{
+  if(!palette||hasDarkImage){const ok=list.filter(c=>suitsArt(c.hex,tone,hasDarkImage));return {ok,best:ok}}
+  const scored=list.map(c=>({c,s:shirtScore(c.hex,palette)}));
+  const keep=new Set([...scored].sort((x,y)=>y.s-x.s).filter((x,i)=>x.s>=0.8||i<5).map(x=>x.c));
+  const rank=(x:{c:T;s:number})=>x.s+(x.s>=0.95?CLASSIC[x.c.name||x.c.color_name||'']||0:0);
+  return {ok:list.filter(c=>keep.has(c)),best:scored.filter(x=>keep.has(x.c)).sort((x,y)=>rank(y)-rank(x)).map(x=>x.c)};
+}
+
 export function toDesign(a:ApiDesign):Design {
+  const palette = parsePalette(a.art_palette);
+  const fit = suitableColors((a.colors || []).map(c => ({name: c.color_name, hex: c.color_hex})), palette, a.art_tone, !!a.dark_preview_url);
   const prices = [a.starting_price, ...(a.products || []).map(p => p.starting_price)]
     .filter(x => x !== null && x !== undefined)
     .map(Number)
@@ -547,7 +588,9 @@ export function toDesign(a:ApiDesign):Design {
     offset: a.offset_y === null || a.offset_y === undefined ? null : Number(a.offset_y),
     description: a.description || null,
     // only the shirt colors that suit the artwork
-    swatches: (a.colors || []).filter(c => suitsArt(c.color_hex, a.art_tone, !!a.dark_preview_url)).map(c => ({name: c.color_name, hex: c.color_hex})),
+    swatches: fit.ok,
+    bestSwatches: fit.best,
+    palette,
     tone: a.art_tone,
     artColor: a.art_color,
   };

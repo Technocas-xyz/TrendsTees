@@ -405,7 +405,10 @@ base AS (
         ) AS rating_count,
         -- light / dark / mixed: the card hides shirt colors the artwork would disappear on
         COALESCE(d.art_tone_override, d.art_tone, 'mixed') AS art_tone,
-        d.art_color   -- average color of the artwork: the card picks a shirt color that stands out
+        d.art_color,  -- average color of the artwork: the card picks a shirt color that stands out
+        -- main colors of the artwork: the shop offers only shirt colors the artwork shows well on
+        -- (not sent when the admin chose the shirt colors by hand)
+        CASE WHEN d.art_tone_override IS NULL THEN d.art_palette END AS art_palette
     FROM designs d
     LEFT JOIN files f ON f.file_id = d.preview_file_id
     LEFT JOIN files df ON df.file_id = d.dark_artwork_file_id
@@ -826,10 +829,12 @@ def get_design(public_design_code: uuid.UUID):
                 # Artwork tone (light / dark / mixed): measured on the first view after a new image, admin can override
                 import design_colors
                 design_colors.refresh_tones(cursor, design["design_id"])
-                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone, art_color FROM designs "
+                cursor.execute("SELECT COALESCE(art_tone_override, art_tone, 'mixed') AS art_tone, art_color, "
+                               "CASE WHEN art_tone_override IS NULL THEN art_palette END AS art_palette FROM designs "
                                "WHERE design_id = %s", (design["design_id"],))
                 tone_row = cursor.fetchone()
                 design["art_tone"], design["art_color"] = tone_row["art_tone"], tone_row["art_color"]
+                design["art_palette"] = tone_row["art_palette"]
 
                 # Step 2: products enabled for this design, with the cheapest active variant price
                 cursor.execute(
