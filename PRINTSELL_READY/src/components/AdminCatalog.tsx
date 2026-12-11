@@ -496,7 +496,7 @@ export function ImportPanel(){
 // ================================================================ Content: home banner, About, FAQ, size guide
 
 type ChartRow={size:string;chest:number;length:number};
-const CHART_TYPES:[string,string][]=[['tshirt','T-Shirt'],['hoodie','Hoodie'],['sweatshirt','Sweatshirt'],['tank_top','Tank Top'],['sweatpants','Sweatpants']];
+const CHART_TYPES:[string,string][]=[['tshirt','T-Shirt'],['hoodie','Hoodie'],['long_sleeve','Long Sleeve'],['sweatshirt','Sweatshirt'],['tank_top','Tank Top'],['sweatpants','Sweatpants']];
 // sweatpants are measured at the waist (flat) and the inseam
 const chartLabels=(t:string)=>t==='sweatpants'?['Waist, flat (in)','Inseam (in)']:['Chest width (in)','Length (in)'];
 
@@ -516,7 +516,7 @@ function ContentForm({initial,manage}:{initial:Record<string,unknown>;manage:boo
   const [type,setType]=useState('tshirt');
   const a=useAction(),[saved,setSaved]=useState(false);
   // sizes each product type comes in (T-Shirt S-5XL, Tank Top XS-5XL, others S-3XL)
-  const rangeOf=(t:string)=>t==='tshirt'?SIZE_LIST.slice(1):t==='tank_top'?SIZE_LIST:SIZE_LIST.slice(1,7);
+  const rangeOf=(t:string)=>t==='tshirt'?SIZE_LIST.slice(1):t==='tank_top'?SIZE_LIST:t==='long_sleeve'?SIZE_LIST.slice(0,7):SIZE_LIST.slice(1,7);
   const rowsFor=(t:string)=>rangeOf(t).map(s=>chart[t]?.find(r=>r.size===s)||{size:s,chest:0,length:0});
   function setCell(size:string,k:'chest'|'length',val:string){
     setChart(c=>({...c,[type]:rowsFor(type).map(r=>r.size===size?{...r,[k]:Number(val)}:r)}));

@@ -74,7 +74,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
             <p>Unisex regular fit. If you&apos;re between sizes, or like a roomier look, choose the larger size.</p>
             {(()=>{const sizeRows=(product&&sizeChart[product.product_type])||sizeChart.tshirt||SIZE_CHART;return sizeRows.length>0?<table className="sh-table"><thead><tr><th scope="col">Size</th><th scope="col">{product?.product_type==='sweatpants'?'Waist, flat (in)':'Chest width (in)'}</th><th scope="col">{product?.product_type==='sweatpants'?'Inseam (in)':'Length (in)'}</th></tr></thead>
               <tbody>{sizeRows.filter(r=>!isHiddenSize(r.size)&&Number(r.chest)>0).map(r=><tr key={r.size}><td>{r.size}</td><td>{r.chest}</td><td>{r.length}</td></tr>)}</tbody></table>:
-              <p><b>Sizes:</b> {product?.product_type==='tshirt'?'S–5XL':product?.product_type==='tank_top'?'XS–5XL':'S–3XL'}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
+              <p><b>Sizes:</b> {product?.product_type==='tshirt'?'S–5XL':product?.product_type==='tank_top'?'XS–5XL':product?.product_type==='long_sleeve'?'XS–3XL':'S–3XL'}. Exact measurements are coming soon. Need them now? <Link href="/contact">Contact us</Link>.</p>})()}
             <h3>How to measure</h3>
             <p>Lay a tee that fits you well flat. <b>Chest:</b> measure straight across, 1 inch below the armpits. <b>Length:</b> measure from the highest point of the shoulder to the bottom hem.</p>
           </div>}
@@ -97,7 +97,7 @@ function DesignView({api,initialProductId,onWish,wishlist,add}:{api:ApiDesign;in
 
 // Right column: product type, color, size, quantity, add to cart. Variants (with stock) come from GET /products/{id}/variants.
 // Product Type button labels
-const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',sweatshirt:'Sweatshirt',tank_top:'Tank Top',sweatpants:'Sweatpants'};
+const TYPE_LABEL:Record<string,string>={tshirt:'T-Shirt',hoodie:'Hoodie',long_sleeve:'Long Sleeve',sweatshirt:'Sweatshirt',tank_top:'Tank Top',sweatpants:'Sweatpants'};
 
 function Buy({mock,d,productId,productName,products,setProductId,wished,onWish,add,openSizeGuide}:{mock:{product:string;scale?:number|null;offset?:number|null;darkImage?:string|null};d:ReturnType<typeof toDesign>;productId:number;productName:string;products:ApiProduct[];setProductId:(id:string)=>void;wished:boolean;onWish:(id:string)=>void;add:AddToCart;openSizeGuide:()=>void}){
   // Fit stays the same when the shopper switches Style (remembered for this browser tab)

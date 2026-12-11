@@ -166,7 +166,7 @@ const D:Record<string,Draw>={
 };
 
 const BY_SLUG:Record<string,string>={movies:'popcorn','movies-tv':'popcorn',film:'popcorn',popcorn:'popcorn',television:'tv',tv:'tv',food:'food','food-drink':'food',animals:'cat',pets:'cat',music:'music',gaming:'game',games:'game',sports:'ball',fitness:'ball',vintage:'cassette',retro:'cassette',funny:'laugh',humor:'laugh','humor-sarcasm':'laugh','self-care':'heart','women-empowerment':'venus',astrology:'moon',zodiac:'moon','education-science':'flask','pi-day':'pi',awareness:'ribbon',anime:'onigiri',fantasy:'wizard','sci-fi':'ufo',scifi:'ufo',space:'ufo',hobbies:'palette',art:'palette',nature:'mountain',outdoors:'mountain',
-  tshirt:'tee',tshirts:'tee',hoodie:'hoodie',tanktop:'tank',tank_top:'tank',sweatshirt:'sweatshirt',sweatpants:'pants'};
+  tshirt:'tee',tshirts:'tee',hoodie:'hoodie',longsleeve:'tee',long_sleeve:'tee',tanktop:'tank',tank_top:'tank',sweatshirt:'sweatshirt',sweatpants:'pants'};
 const KEYWORDS:[string,string][]=[['popcorn','popcorn'],['movie','popcorn'],['film','popcorn'],['tv','tv'],['telev','tv'],['food','food'],['drink','food'],['animal','cat'],['pet','cat'],['cat','cat'],['music','music'],['game','game'],['sport','ball'],['vintage','cassette'],['retro','cassette'],['fun','laugh'],['humor','laugh'],['mood','laugh'],['self','heart'],['care','heart'],['love','heart'],['women','venus'],['girl','venus'],['astro','moon'],['zodiac','moon'],['pi','pi'],['math','pi'],['educ','flask'],['science','flask'],['aware','ribbon'],['anime','onigiri'],['fantasy','wizard'],['myth','wizard'],['sci','ufo'],['space','ufo'],['hobb','palette'],['art','palette'],['nature','mountain'],['outdoor','mountain']];
 
 export function StickerIcon({slug,size=34,className}:{slug:string;size?:number;className?:string}){

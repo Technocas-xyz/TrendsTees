@@ -29,7 +29,7 @@ function useIsMobile(){
 }
 
 // Word used in titles for each product type (?product_type=...)
-const NOUNS:Record<string,string>={tshirt:'T-Shirts',hoodie:'Hoodies',sweatshirt:'Sweatshirts',tanktop:'Tank Tops',sweatpants:'Sweatpants',};
+const NOUNS:Record<string,string>={tshirt:'T-Shirts',hoodie:'Hoodies',longsleeve:'Long Sleeves',sweatshirt:'Sweatshirts',tanktop:'Tank Tops',sweatpants:'Sweatpants',};
 
 // /designs listing, and /collections/<slug> (same page, filtered by the collection from admin > Collections).
 // categoryImages = banner images in public/categories (read on the server).
