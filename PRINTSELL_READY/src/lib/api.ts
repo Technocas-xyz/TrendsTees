@@ -556,14 +556,14 @@ export function shirtScore(hex:string|null|undefined,palette:Palette):number{
   return total?visible/total+0.3*contrast/total:0;
 }
 // Classic shirt colors win a tie: they are shown first when the artwork looks great on them too
-const CLASSIC:Record<string,number>={Black:.15,White:.12,Navy:.1,'Sport Grey':.06,Grey:.06,Ash:.06,Natural:.06,Sand:.06};
+const CLASSIC:Record<string,number>={Black:.25,White:.2,Navy:.18,'Sport Grey':.12,Grey:.12,Ash:.1,Natural:.12,Sand:.12,Charcoal:.1,Maroon:.08,'Royal Blue':.08,Red:.06,'Forest Green':.06};
 // The shirt colors that suit the artwork, in the original order, and the same colors best first.
 // A color is offered when at least 80% of the artwork stays visible on it; at least 5 colors are always offered.
 export function suitableColors<T extends {name?:string;color_name?:string;hex:string|null}>(list:T[],palette:Palette|null,tone?:string|null,hasDarkImage?:boolean):{ok:T[];best:T[]}{
   if(!palette||hasDarkImage){const ok=list.filter(c=>suitsArt(c.hex,tone,hasDarkImage));return {ok,best:ok}}
   const scored=list.map(c=>({c,s:shirtScore(c.hex,palette)}));
   const keep=new Set([...scored].sort((x,y)=>y.s-x.s).filter((x,i)=>x.s>=0.8||i<5).map(x=>x.c));
-  const rank=(x:{c:T;s:number})=>x.s+(x.s>=0.95?CLASSIC[x.c.name||x.c.color_name||'']||0:0);
+  const rank=(x:{c:T;s:number})=>x.s+(x.s>=0.9?CLASSIC[x.c.name||x.c.color_name||'']||0:0);
   return {ok:list.filter(c=>keep.has(c)),best:scored.filter(x=>keep.has(x.c)).sort((x,y)=>rank(y)-rank(x)).map(x=>x.c)};
 }
 
