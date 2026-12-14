@@ -89,7 +89,7 @@ export const isHiddenSize = (code:string|null|undefined) => !!code && HIDDEN_SIZ
 //   width  = artwork width at 100% scale, % of the photo width
 // The artwork grows and shrinks around the center, so it always stays in the middle of the chest.
 export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; width:number}> = {
-  tshirt: {file:'tee', center:41, cx:50, width:40},
+  tshirt: {file:'tee', center:48, cx:50, width:38},
   tshirt_vneck: {file:'vneck', center:47, cx:50, width:48},   // V-Neck style
   // Women fit photos (narrower body, so the artwork is a smaller share of the photo)
   tshirt_women: {file:'tee-women', center:42, cx:50, width:32},
