@@ -98,7 +98,7 @@ export const MOCKUP_AREAS:Record<string,{file:string; center:number; cx:number; 
   sweatshirt: {file:'sweatshirt', center:44, cx:50, width:42},  // placeholder drawing until a real photo is added
   long_sleeve: {file:'longsleeve', center:40, cx:50, width:36},
   long_sleeve_women: {file:'longsleeve-women', center:41, cx:50, width:31},
-  tank_top: {file:'tank', center:46, cx:50, width:42},
+  tank_top: {file:'tank', center:52, cx:50, width:52},
   sweatpants: {file:'sweatpants', center:30, cx:64, width:18},  // left leg (right side of the photo)
 };
 // Mockup key for a product: the V-Neck style has its own photo
