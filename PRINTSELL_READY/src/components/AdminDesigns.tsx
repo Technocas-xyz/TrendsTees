@@ -12,7 +12,7 @@ import {
   type ApiMe,type ApiAdminCategory,type ApiAdminDesign,type ApiAdminDesignRow,
 } from '@/lib/api';
 import {ColorTee} from './shop/ShopBits';
-import {MOCKUP_COLORS} from '@/lib/config';
+import {MOCKUP_AREAS,MOCKUP_COLORS} from '@/lib/config';
 import {can,errMsg,when,label,sessionEnded,useLoad,LoadState,Thumb,AdminPager,RowMenu} from './AdminPanels';
 
 const PER_PAGE=24;
@@ -384,6 +384,14 @@ function PlacementEditor({design,manage,onChange}:{design:ApiAdminDesign;manage:
   useEffect(()=>{if(cur){setScale(Number(cur.scale_percent));setOffset(Number(cur.offset_y))}},[cur?.product_id]);
   if(!cur)return null;
   const mc=MOCKUP_COLORS.find(c=>c.name===color);
+  // Inches: the product's print area (e.g. 12 in wide) is the artwork width at 100%. On the mockup photo
+  // (648 x 780 px) the print area is MOCKUP_AREAS width % of the photo width; the vertical offset is in % of
+  // the photo height, so 1% of height = areaIn / area.width * 780/648 inches.
+  const areaIn=Number(cur.print_width_in)||12;
+  const area=MOCKUP_AREAS[cur.product_type]||MOCKUP_AREAS.tshirt;
+  const inPerPct=areaIn/area.width*780/648;
+  const r1=(n:number)=>Math.round(n*10)/10;
+  const widthIn=r1(areaIn*scale/100), offsetIn=r1(offset*inPerPct);
   async function save(){
     setBusy(true);setMsg('');
     try{onChange(await setPlacement(design.public_design_code,cur!.product_id,scale,offset));setMsg('Placement saved.')}
@@ -395,8 +403,14 @@ function PlacementEditor({design,manage,onChange}:{design:ApiAdminDesign;manage:
       <select value={color} onChange={e=>setColor(e.target.value)} aria-label="Preview color">{MOCKUP_COLORS.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select>
     </div>
     <div style={{maxWidth:260,margin:'0 auto'}}><ColorTee product={cur.product_type} hex={mc?.hex} colorName={color} image={imageUrl(design.preview_url)} darkImage={imageUrl(design.dark_artwork_url)} scale={scale} offset={offset} alt="Placement preview"/></div>
-    <label style={{display:'block',marginTop:12}}>Size: {scale}%<input type="range" min={50} max={120} value={scale} disabled={!manage||busy} onChange={e=>setScale(Number(e.target.value))} style={{width:'100%'}}/></label>
-    <label style={{display:'block',marginTop:8}}>Vertical offset: {offset>0?'+':''}{offset}%<input type="range" min={-30} max={30} value={offset} disabled={!manage||busy} onChange={e=>setOffset(Number(e.target.value))} style={{width:'100%'}}/></label>
+    <label style={{display:'block',marginTop:12}}>Print width: <b>{widthIn} in</b> <small className="adm-muted">(print area {areaIn} in)</small>
+      <input type="range" min={50} max={120} value={scale} disabled={!manage||busy} onChange={e=>setScale(Number(e.target.value))} style={{width:'100%'}}/>
+      <input type="number" step={0.1} min={r1(areaIn*0.5)} max={r1(areaIn*1.2)} value={widthIn} disabled={!manage||busy} aria-label="Print width in inches"
+        onChange={e=>{const v=Number(e.target.value);if(v>0)setScale(Math.min(120,Math.max(50,Math.round(v/areaIn*100))))}} style={{width:90}}/> in</label>
+    <label style={{display:'block',marginTop:8}}>Move down / up: <b>{offsetIn>0?'+':''}{offsetIn} in</b> <small className="adm-muted">(+ = lower)</small>
+      <input type="range" min={-30} max={30} value={offset} disabled={!manage||busy} onChange={e=>setOffset(Number(e.target.value))} style={{width:'100%'}}/>
+      <input type="number" step={0.1} value={offsetIn} disabled={!manage||busy} aria-label="Vertical offset in inches"
+        onChange={e=>{const v=Number(e.target.value);if(!Number.isNaN(v))setOffset(Math.min(30,Math.max(-30,Math.round(v/inPerPct))))}} style={{width:90}}/> in</label>
     {manage&&<div className="adm-rowactions" style={{marginTop:12}}><button type="button" className="adm-purple" disabled={busy} onClick={save}>{busy?'Saving…':'Save placement'}</button><button type="button" className="adm-light" disabled={busy} onClick={()=>{setScale(80);setOffset(0)}}>Reset</button></div>}
     {msg&&<p className="adm-muted" role="status">{msg}</p>}
   </section>;
