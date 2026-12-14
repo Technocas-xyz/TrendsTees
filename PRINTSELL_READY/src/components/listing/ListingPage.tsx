@@ -73,7 +73,10 @@ export function ListingPage({categoryImages,collection=null,tag=null,onWish,wish
   const typeNoun=NOUNS[query.product];
   const noun=typeNoun||'T-Shirts';
   const interestName=interest?.category_name||(query.category?titleCase(query.category):'');
-  const nicheName=query.niche?(niches.find(n=>sameText(n.category_slug,query.niche))?.category_name||facets.data?.niches.find(n=>sameText(n.category_slug,query.niche))?.category_name||titleCase(query.niche)):'';
+  // one or more picked in the Category filter (?niche=nature,science): "Nature & Science"
+  const nameOf=(slug:string)=>niches.find(n=>sameText(n.category_slug,slug))?.category_name||facets.data?.niches.find(n=>sameText(n.category_slug,slug))?.category_name
+    ||facets.data?.interests?.find(n=>sameText(n.category_slug,slug))?.category_name||titleCase(slug);
+  const nicheName=query.niche?query.niche.split(',').filter(Boolean).map(nameOf).join(' & '):'';
   // Menu pages get their own banner: Sale (/designs?sale=1), New Arrivals (?sort=newest), Bestsellers (?sort=popular)
   const plain=!query.category&&!query.search&&!collection&&!tag;
   const deals=query.sale&&plain;
