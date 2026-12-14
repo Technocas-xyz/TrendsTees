@@ -658,6 +658,38 @@ def get_designs(
         )
 
 
+@app.get("/deals")
+def get_deals():
+    # Public: the running bulk/bundle discounts and the promo codes marked "show on website",
+    # so the store can tell shoppers about them before checkout
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT rule_name, rule_type, min_total_quantity, required_product_types_json AS product_types,
+                           discount_type, discount_value, ends_at
+                    FROM discount_rules
+                    WHERE rule_status = 'active' AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now())
+                    ORDER BY rule_type, min_total_quantity NULLS LAST
+                    """
+                )
+                rules = cursor.fetchall()
+                cursor.execute(
+                    """
+                    SELECT code, description, discount_type, discount_value, min_subtotal, ends_at
+                    FROM promo_codes
+                    WHERE status = 'active' AND show_on_site AND starts_at <= now()
+                      AND (ends_at IS NULL OR ends_at > now())
+                      AND (max_uses IS NULL OR uses_count < max_uses)
+                    ORDER BY promo_id
+                    """
+                )
+                return {"rules": rules, "promos": cursor.fetchall()}
+    except psycopg.Error as e:
+        raise db_error_503(e)
+
+
 # Registered before /designs/{public_design_code}, otherwise "facets" would be read as a design code
 @app.get("/designs/facets")
 def get_design_facets(
@@ -775,8 +807,26 @@ def get_design_facets(
                         )
                         niches = cursor.fetchall()
 
+                # interests: every active interest (top-level category) with the number of matching designs
+                # in it or in its niches, counted with every filter except the category
+                cursor.execute(
+                    DESIGNS_BASE_SQL + matched_sql + """
+                    SELECT i.category_id, i.category_name, i.category_slug, COUNT(m.design_id) AS count
+                    FROM categories i
+                    LEFT JOIN categories c ON c.category_id = i.category_id OR c.parent_category_id = i.category_id
+                    LEFT JOIN matched m ON m.category_id = c.category_id
+                    WHERE i.parent_category_id IS NULL
+                      AND i.category_status = 'active'
+                    GROUP BY i.category_id, i.category_name, i.category_slug
+                    ORDER BY i.category_name
+                    """,
+                    without("slug"),
+                )
+                interests = cursor.fetchall()
+
                 return {
                     "niches": niches,
+                    "interests": interests,
                     "price": {"min": price["min"], "max": price["max"]},
                     "sizes": size_counts,
                     "colors": color_counts,
@@ -6000,7 +6050,12 @@ def build_admin_design(cursor, code):
             COALESCE((SELECT s.scale_percent FROM design_product_settings s
                       WHERE s.design_id = %s AND s.product_id = p.product_id LIMIT 1), 80) AS scale_percent,
             COALESCE((SELECT s.placement_y_percent FROM design_product_settings s
-                      WHERE s.design_id = %s AND s.product_id = p.product_id LIMIT 1), 0) AS offset_y
+                      WHERE s.design_id = %s AND s.product_id = p.product_id LIMIT 1), 0) AS offset_y,
+            -- size of the front print area, so the admin sees the print size in inches
+            (SELECT a.max_width_in FROM product_print_areas a
+             WHERE a.product_id = p.product_id ORDER BY (a.area_code = 'front') DESC LIMIT 1) AS print_width_in,
+            (SELECT a.max_height_in FROM product_print_areas a
+             WHERE a.product_id = p.product_id ORDER BY (a.area_code = 'front') DESC LIMIT 1) AS print_height_in
         FROM products p
         WHERE p.product_status = 'active'
         ORDER BY p.product_id
@@ -6494,6 +6549,7 @@ class PromoBody(BaseModel):
     max_uses: int | None = Field(default=None, gt=0)
     max_uses_per_email: int | None = Field(default=None, gt=0)
     status: Literal["active", "paused"] = "active"
+    show_on_site: bool = False   # announce it in the deals bar on the store
 
 
 def check_promo_body(body):
@@ -6530,13 +6586,13 @@ def create_promo_code(body: PromoBody, request: Request):
                         """
                         INSERT INTO promo_codes
                             (code, description, discount_type, discount_value, min_subtotal,
-                             starts_at, ends_at, max_uses, max_uses_per_email, status)
-                        VALUES (%s, %s, %s, %s, %s, COALESCE(%s, now()), %s, %s, %s, %s)
+                             starts_at, ends_at, max_uses, max_uses_per_email, status, show_on_site)
+                        VALUES (%s, %s, %s, %s, %s, COALESCE(%s, now()), %s, %s, %s, %s, %s)
                         RETURNING *
                         """,
                         (body.code, body.description, body.discount_type, body.discount_value,
                          body.min_subtotal, body.starts_at, body.ends_at, body.max_uses,
-                         body.max_uses_per_email, body.status),
+                         body.max_uses_per_email, body.status, body.show_on_site),
                     )
                     promo = cursor.fetchone()
                     write_audit(cursor, request, admin, "promo_created", promo["promo_id"],
@@ -6564,13 +6620,13 @@ def update_promo_code(promo_id: int, body: PromoBody, request: Request):
                         UPDATE promo_codes
                         SET description = %s, discount_type = %s, discount_value = %s, min_subtotal = %s,
                             starts_at = COALESCE(%s, starts_at), ends_at = %s, max_uses = %s,
-                            max_uses_per_email = %s, status = %s
+                            max_uses_per_email = %s, status = %s, show_on_site = %s
                         WHERE promo_id = %s
                         RETURNING *
                         """,
                         (body.description, body.discount_type, body.discount_value, body.min_subtotal,
                          body.starts_at, body.ends_at, body.max_uses, body.max_uses_per_email,
-                         body.status, promo_id),
+                         body.status, body.show_on_site, promo_id),
                     )
                     after = cursor.fetchone()
                     action = "promo_status_changed" if before["status"] != after["status"] else "promo_updated"

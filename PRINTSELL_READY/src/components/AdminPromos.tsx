@@ -63,11 +63,11 @@ export function DiscountsPanel(){
 }
 
 function promoBody(p:ApiPromo):ApiPromoBody{
-  return {code:p.code,description:p.description,discount_type:p.discount_type,discount_value:Number(p.discount_value),min_subtotal:Number(p.min_subtotal),starts_at:p.starts_at,ends_at:p.ends_at,max_uses:p.max_uses,max_uses_per_email:p.max_uses_per_email,status:p.status};
+  return {code:p.code,description:p.description,discount_type:p.discount_type,discount_value:Number(p.discount_value),min_subtotal:Number(p.min_subtotal),starts_at:p.starts_at,ends_at:p.ends_at,max_uses:p.max_uses,max_uses_per_email:p.max_uses_per_email,status:p.status,show_on_site:!!p.show_on_site};
 }
 
 function PromoForm({promo,onClose,onSaved}:{promo:ApiPromo|null;onClose:()=>void;onSaved:(p:ApiPromo)=>void}){
-  const [f,setF]=useState({code:promo?.code||'',description:promo?.description||'',discount_type:promo?.discount_type||'percent',discount_value:promo?String(Number(promo.discount_value)):'',min_subtotal:promo?String(Number(promo.min_subtotal)):'0',starts_at:toLocal(promo?.starts_at||null),ends_at:toLocal(promo?.ends_at||null),max_uses:promo?.max_uses?String(promo.max_uses):'',max_uses_per_email:promo?.max_uses_per_email?String(promo.max_uses_per_email):'',status:promo?.status||'active'});
+  const [f,setF]=useState({code:promo?.code||'',description:promo?.description||'',discount_type:promo?.discount_type||'percent',discount_value:promo?String(Number(promo.discount_value)):'',min_subtotal:promo?String(Number(promo.min_subtotal)):'0',starts_at:toLocal(promo?.starts_at||null),ends_at:toLocal(promo?.ends_at||null),max_uses:promo?.max_uses?String(promo.max_uses):'',max_uses_per_email:promo?.max_uses_per_email?String(promo.max_uses_per_email):'',status:promo?.status||'active',show_on_site:!!promo?.show_on_site});
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const set=(k:keyof typeof f,v:string)=>{setF(x=>({...x,[k]:v}));setError('')};
   async function save(e:React.FormEvent){
@@ -75,7 +75,7 @@ function PromoForm({promo,onClose,onSaved}:{promo:ApiPromo|null;onClose:()=>void
     const value=Number(f.discount_value);
     if(!/^[A-Za-z0-9_-]{3,40}$/.test(f.code.trim())){setError('Code: 3-40 letters, numbers, - or _.');return}
     if(!(value>0)||(f.discount_type==='percent'&&value>100)){setError(f.discount_type==='percent'?'Percent must be between 0 and 100.':'Amount must be more than 0.');return}
-    const body:ApiPromoBody={code:f.code.trim().toUpperCase(),description:f.description.trim()||null,discount_type:f.discount_type as ApiPromoBody['discount_type'],discount_value:value,min_subtotal:Number(f.min_subtotal)||0,starts_at:fromLocal(f.starts_at),ends_at:fromLocal(f.ends_at),max_uses:f.max_uses?Number(f.max_uses):null,max_uses_per_email:f.max_uses_per_email?Number(f.max_uses_per_email):null,status:f.status as ApiPromoBody['status']};
+    const body:ApiPromoBody={code:f.code.trim().toUpperCase(),description:f.description.trim()||null,discount_type:f.discount_type as ApiPromoBody['discount_type'],discount_value:value,min_subtotal:Number(f.min_subtotal)||0,starts_at:fromLocal(f.starts_at),ends_at:fromLocal(f.ends_at),max_uses:f.max_uses?Number(f.max_uses):null,max_uses_per_email:f.max_uses_per_email?Number(f.max_uses_per_email):null,status:f.status as ApiPromoBody['status'],show_on_site:f.show_on_site};
     setBusy(true);
     try{onSaved(promo?await updatePromoCode(promo.promo_id,body):await createPromoCode(body))}
     catch(err){if(!sessionEnded(err))setError(errMsg(err))}
@@ -94,6 +94,7 @@ function PromoForm({promo,onClose,onSaved}:{promo:ApiPromo|null;onClose:()=>void
         <label>Ends (empty = no end)<input type="datetime-local" value={f.ends_at} onChange={e=>set('ends_at',e.target.value)}/></label>
         <label>Max uses (empty = unlimited)<input type="number" min="1" step="1" value={f.max_uses} onChange={e=>set('max_uses',e.target.value)}/></label>
         <label>Max uses per email<input type="number" min="1" step="1" value={f.max_uses_per_email} onChange={e=>set('max_uses_per_email',e.target.value)}/></label>
+        <label style={{flexDirection:'row',alignItems:'center',gap:8}}><input type="checkbox" checked={f.show_on_site} onChange={e=>setF(x=>({...x,show_on_site:e.target.checked}))}/>Show on website (deals bar)</label>
       </div>
       {error&&<div className="adm-error">{error}</div>}
       <div className="adm-modalactions"><button type="button" className="adm-light" onClick={onClose}>Cancel</button><button type="submit" className="adm-purple" disabled={busy}>{busy?'Saving…':'Save'}</button></div>

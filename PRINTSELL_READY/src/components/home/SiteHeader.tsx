@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,usePathname} from 'next/navigation';
 import {ArrowLeft,ArrowRight,ChevronDown,Heart,Menu,Palette,Search,Shirt,ShoppingCart,Tag,Truck,UserRound,X} from 'lucide-react';
-import {getInterests,getMe,logoutCustomer,type ApiInterest} from '@/lib/api';
+import {getDeals,getInterests,getMe,logoutCustomer,type ApiDeals,type ApiInterest} from '@/lib/api';
 import {useStore} from '@/lib/store';
 import {PROMO_CODE,PROMO_TEXT,SHOW_PROMO_BANNER,collectionHref,productTypeHref} from '@/lib/config';
 import {useProductTypes} from './useProductTypes';
@@ -72,6 +72,32 @@ function TopBar(){
   </div></div>;
 }
 
+// Deals bar under the header: bulk / bundle discounts and promo codes the admin marked "show on website".
+// Shoppers see the deals before checkout; a code can be copied with one click.
+const money=(v:string|number)=>{const n=Number(v);return '$'+(Number.isInteger(n)?n:n.toFixed(2))};
+const off=(type:string,v:string|number)=>type==='percent'?Number(v)+'% off':money(v)+' off';
+const TYPE_NAME:Record<string,string>={tshirt:'Tee',hoodie:'Hoodie',sweatshirt:'Sweatshirt',tank_top:'Tank',long_sleeve:'Long Sleeve',sweatpants:'Sweatpants'};
+function DealsBar(){
+  const [deals,setDeals]=useState<ApiDeals|null>(null),[copied,setCopied]=useState('');
+  useEffect(()=>{getDeals().then(setDeals).catch(()=>setDeals(null))},[]);
+  if(!deals)return null;
+  const items:React.ReactNode[]=[];
+  for(const r of deals.rules){
+    if(r.rule_type==='bulk'&&r.min_total_quantity)items.push(<>Buy <b>{r.min_total_quantity}+ items</b>, get <b>{off(r.discount_type,r.discount_value)}</b></>);
+    else if(r.rule_type==='bundle'&&r.product_types?.length)items.push(<><b>{r.product_types.map(t=>TYPE_NAME[t]||t).join(' + ')}</b> bundle: <b>{off(r.discount_type,r.discount_value)}</b></>);
+  }
+  for(const p of deals.promos){
+    const copy=()=>{navigator.clipboard?.writeText(p.code).then(()=>{setCopied(p.code);setTimeout(()=>setCopied(''),1500)}).catch(()=>{})};
+    items.push(<>Code <button type="button" className="ps-deal-code" onClick={copy} title="Copy code">{copied===p.code?'Copied!':p.code}</button> <b>{off(p.discount_type,p.discount_value)}</b>{Number(p.min_subtotal)>0&&<> on {money(p.min_subtotal)}+</>}</>);
+  }
+  if(!items.length)return null;
+  return <div className="ps-deals" role="region" aria-label="Current deals"><div className="ps-deals-inner">
+    <span className="ps-deals-title"><Tag aria-hidden="true"/>Deals</span>
+    {items.map((x,i)=><span key={i} className="ps-deal">{x}</span>)}
+    <span className="ps-deals-note">Applied automatically at checkout · codes: enter at checkout</span>
+  </div></div>;
+}
+
 // Menu item with a dropdown. Desktop: opens on hover or click. Mobile (inside the hamburger panel): click toggles a list below it.
 // "Nature Collection" -> "Nature"
 export function shortName(name:string){return name.replace(/\s+collection$/i,'').trim()||name}
@@ -136,6 +162,7 @@ export function SiteHeader({count,user}:{count:number;user?:StoreUser}){
         </div>
       </nav>
     </header>
+    <DealsBar/>
     <ShopDrawer open={menu} onClose={close} interests={interests} collectionsMenu={collectionsMenu} types={types}/>
   </>;
 }

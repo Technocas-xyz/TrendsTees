@@ -119,7 +119,13 @@ export function Filters({facets,error,retry,query,mobile,open,onClose,total,hand
       {error&&!facets?<div className="pl-group"><SectionError error={error} retry={retry}/></div>:!facets?
         <div className="pl-group" aria-busy="true">{[0,1,2,3,4,5].map(i=><span key={i} className="ps-skel-line pl-skel-row"/>)}</div>:<>
 
-        {facets.niches.length>0&&<Group title="Category">
+        {/* Category: every interest (Nature, Science, Mathematics, ...). Picking one filters the designs; its niches show below. */}
+        {(facets.interests||[]).length>0&&<Group title="Category">
+          <ul className="pl-checks">{(facets.interests||[]).map(n=>{const on=sameText(n.category_slug,query.niche)||(!query.niche&&sameText(n.category_slug,query.category));const off=n.count===0&&!on;
+            return <li key={n.category_id}><label className={off?'off':''}><input type="radio" name="pl-interest" checked={on} disabled={off} onChange={()=>{}} onClick={()=>handlers.onNiche(on?'':n.category_slug)}/><span>{n.category_name} <small>({num(n.count)})</small></span></label></li>})}</ul>
+        </Group>}
+
+        {facets.niches.length>0&&<Group title="Niche">
           <ul className="pl-checks">{facets.niches.map(n=>{const on=sameText(n.category_slug,query.niche);const off=n.count===0&&!on;
             return <li key={n.category_id}><label className={off?'off':''}><input type="checkbox" checked={on} disabled={off} onChange={()=>handlers.onNiche(on?'':n.category_slug)}/><span>{n.category_name} <small>({num(n.count)})</small></span></label></li>})}</ul>
         </Group>}

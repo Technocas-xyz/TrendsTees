@@ -450,3 +450,15 @@ footer.ps-footer{display:block;background:var(--ps-navy);color:#E5E7EB;padding:0
 .ps-iconbar .ps-sticker{filter:none}
 .ps-iconbar-item>svg{background:#EDE9FE;box-shadow:0 2px 0 rgba(0,0,0,.35)}
 .ps-iconbar-item:hover>svg{background:#FFEDD5;box-shadow:0 2px 0 rgba(0,0,0,.35),0 0 0 3px rgba(249,115,22,.45)}
+
+/* Deals bar (bulk / bundle discounts and public promo codes) */
+.ps-deals{background:linear-gradient(90deg,#fff3e8,#f3ecff);border-bottom:1px solid #eadcff}
+.ps-deals-inner{max-width:1400px;margin:0 auto;padding:9px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;font-size:13.5px;color:#2a1f45}
+.ps-deals-title{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--ps-orange,#f97316);text-transform:uppercase;letter-spacing:.04em;font-size:12.5px}
+.ps-deals-title svg{width:16px;height:16px}
+.ps-deal b{color:var(--ps-purple,#6d28d9)}
+.ps-deal+.ps-deal::before{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;background:#d8c7fb;margin-right:14px;vertical-align:middle}
+.ps-deal-code{font:inherit;font-weight:800;letter-spacing:.05em;border:1.5px dashed var(--ps-orange,#f97316);background:#fff;color:#c2410c;border-radius:6px;padding:1px 8px;cursor:pointer}
+.ps-deal-code:hover{background:#fff7ed}
+.ps-deals-note{font-size:12px;color:#6b6386}
+@media (max-width:700px){.ps-deals-inner{padding:8px 12px;font-size:12.5px;gap:6px 12px}.ps-deals-note{display:none}}

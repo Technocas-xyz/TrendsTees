@@ -77,6 +77,13 @@ function get<T>(path:string) {
   return request<T>('GET', path);
 }
 
+// ---- Deals shown on the store: bulk / bundle discounts and promo codes marked "show on website" ----
+export type ApiDeals = {
+  rules:{rule_name:string; rule_type:'bulk'|'bundle'|string; min_total_quantity:number|null; product_types:string[]; discount_type:'percent'|'fixed_amount'; discount_value:string|number; ends_at:string|null}[];
+  promos:{code:string; description:string|null; discount_type:'percent'|'fixed_amount'; discount_value:string|number; min_subtotal:string|number; ends_at:string|null}[];
+};
+export function getDeals() { return get<ApiDeals>('/deals'); }
+
 export function getInterests() {
   return get<ApiInterest[]>('/interests');
 }
@@ -123,6 +130,7 @@ export async function getDesignPage(params:DesignParams = {}) {
 // price.min / max are null when nothing matches.
 export type ApiFacets = {
   niches:{category_id:number; category_name:string; category_slug:string; count:number}[];
+  interests?:{category_id:number; category_name:string; category_slug:string; count:number}[]; // every interest, for the Category filter
   price:{min:string|number|null; max:string|number|null};
   sizes:{size_code:string; count:number}[];
   colors:{color_name:string; color_hex:string|null; count:number}[];
@@ -489,7 +497,7 @@ export type ApiAdminDesign = {
   uploaded_by:string|null;
   category:{category_id:number|null; name:string|null; parent:{category_id:number; name:string}|null};
   tags:string[];
-  products:{product_id:number; product_name:string; product_type:string; is_enabled:boolean; scale_percent:number; offset_y:number}[];
+  products:{product_id:number; product_name:string; product_type:string; is_enabled:boolean; scale_percent:number; offset_y:number; print_width_in?:string|number|null; print_height_in?:string|number|null}[];
   times_ordered:number;
 };
 export function getAdminDesign(code:string) {
@@ -615,11 +623,11 @@ export function submitReview(code:string, body:{name:string; email:string; ratin
 export type ApiPromo = {
   promo_id:number; code:string; description:string|null; discount_type:'percent'|'fixed_amount'; discount_value:string|number;
   min_subtotal:string|number; starts_at:string; ends_at:string|null; max_uses:number|null; uses_count:number;
-  max_uses_per_email:number|null; status:'active'|'paused'; created_at:string;
+  max_uses_per_email:number|null; status:'active'|'paused'; created_at:string; show_on_site?:boolean;
 };
 export type ApiPromoBody = {
   code:string; description:string|null; discount_type:'percent'|'fixed_amount'; discount_value:number; min_subtotal:number;
-  starts_at:string|null; ends_at:string|null; max_uses:number|null; max_uses_per_email:number|null; status:'active'|'paused';
+  starts_at:string|null; ends_at:string|null; max_uses:number|null; max_uses_per_email:number|null; status:'active'|'paused'; show_on_site:boolean;
 };
 export function getPromoCodes() { return request<ApiPromo[]>('GET', '/admin/promo-codes', undefined, true); }
 export function createPromoCode(body:ApiPromoBody) { return request<ApiPromo>('POST', '/admin/promo-codes', body, true); }
