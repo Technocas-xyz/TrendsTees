@@ -415,9 +415,9 @@ base AS (
     LEFT JOIN categories c ON c.category_id = d.category_id
     LEFT JOIN categories pc ON pc.category_id = c.parent_category_id
     WHERE d.design_status = 'published'
-      AND (%(slug)s::text IS NULL
-           OR lower(c.category_slug) = lower(%(slug)s)
-           OR lower(pc.category_slug) = lower(%(slug)s))
+      AND (%(slugs)s::text[] IS NULL
+           OR lower(c.category_slug) = ANY(%(slugs)s::text[])
+           OR lower(pc.category_slug) = ANY(%(slugs)s::text[]))
       -- search: the title or one of the design's tags contains the words
       AND (%(search)s::text IS NULL OR d.title ILIKE %(search)s OR EXISTS (
             SELECT 1 FROM design_tags dt5 JOIN tags t5 ON t5.tag_id = dt5.tag_id
@@ -554,7 +554,10 @@ def design_filter_params(category_slug, search, price_min, price_max, product_ty
         # relevance sort: title starting with / containing the search words
         "search_prefix": f"{search}%" if search else None,
         "terms": parse_terms(terms),
-        "slug": category_slug or None,
+        # category_slug may list several interests / niches, comma separated (Category filter, multi-select);
+        # "slug" is set only when there is exactly one (its niches are shown in the sidebar)
+        "slugs": [s.strip().lower() for s in (category_slug or "").split(",") if s.strip()][:30] or None,
+        "slug": category_slug.strip() if category_slug and "," not in category_slug else None,
         # ILIKE pattern built here and passed as a parameter
         "search": f"%{search}%" if search else None,
         "product_type": product_type or None,
@@ -803,7 +806,7 @@ def get_design_facets(
                             GROUP BY n.category_id, n.category_name, n.category_slug, n.display_order
                             ORDER BY n.display_order, n.category_name
                             """,
-                            {**without("slug"), "interest_id": found["interest_id"]},
+                            {**without("slug", "slugs"), "interest_id": found["interest_id"]},
                         )
                         niches = cursor.fetchall()
 
@@ -820,7 +823,7 @@ def get_design_facets(
                     GROUP BY i.category_id, i.category_name, i.category_slug
                     ORDER BY i.category_name
                     """,
-                    without("slug"),
+                    without("slug", "slugs"),
                 )
                 interests = cursor.fetchall()
 

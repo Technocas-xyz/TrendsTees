@@ -59,7 +59,7 @@ export function apiFilters(x:ListingQuery,collection?:Collection|null,tag?:strin
 }
 
 // Number of sidebar filters in use (badge on the mobile "Filters" button)
-export const activeFilterCount=(x:ListingQuery)=>(x.niche?1:0)+(x.priceMin||x.priceMax?1:0)+x.sizes.length+x.colors.length;
+export const activeFilterCount=(x:ListingQuery)=>(x.niche?x.niche.split(',').length:0)+(x.priceMin||x.priceMax?1:0)+x.sizes.length+x.colors.length;
 
 export const sameText=(a:string,b:string)=>a.toLowerCase()===b.toLowerCase();
 // "sci-fi" -> "Sci Fi" (only used when the API does not know the slug)

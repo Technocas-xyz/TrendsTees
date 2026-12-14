@@ -381,6 +381,8 @@ function PlacementEditor({design,manage,onChange}:{design:ApiAdminDesign;manage:
   const cur=enabled.find(p=>p.product_id===pid)||enabled[0];
   const [scale,setScale]=useState(cur?Number(cur.scale_percent):80),[offset,setOffset]=useState(cur?Number(cur.offset_y):0);
   const [busy,setBusy]=useState(false),[msg,setMsg]=useState('');
+  // what the admin is typing in the inch boxes (applied on Enter or when leaving the box)
+  const [typedW,setTypedW]=useState<string|null>(null),[typedO,setTypedO]=useState<string|null>(null);
   useEffect(()=>{if(cur){setScale(Number(cur.scale_percent));setOffset(Number(cur.offset_y))}},[cur?.product_id]);
   if(!cur)return null;
   const mc=MOCKUP_COLORS.find(c=>c.name===color);
@@ -405,12 +407,16 @@ function PlacementEditor({design,manage,onChange}:{design:ApiAdminDesign;manage:
     <div style={{maxWidth:260,margin:'0 auto'}}><ColorTee product={cur.product_type} hex={mc?.hex} colorName={color} image={imageUrl(design.preview_url)} darkImage={imageUrl(design.dark_artwork_url)} scale={scale} offset={offset} alt="Placement preview"/></div>
     <label style={{display:'block',marginTop:12}}>Print width: <b>{widthIn} in</b> <small className="adm-muted">(print area {areaIn} in)</small>
       <input type="range" min={50} max={120} value={scale} disabled={!manage||busy} onChange={e=>setScale(Number(e.target.value))} style={{width:'100%'}}/>
-      <input type="number" step={0.1} min={r1(areaIn*0.5)} max={r1(areaIn*1.2)} value={widthIn} disabled={!manage||busy} aria-label="Print width in inches"
-        onChange={e=>{const v=Number(e.target.value);if(v>0)setScale(Math.min(120,Math.max(50,Math.round(v/areaIn*100))))}} style={{width:90}}/> in</label>
+      <input type="number" step={0.1} min={r1(areaIn*0.5)} max={r1(areaIn*1.2)} value={typedW??widthIn} disabled={!manage||busy} aria-label="Print width in inches"
+        onChange={e=>setTypedW(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();(e.target as HTMLInputElement).blur()}}}
+        onBlur={()=>{const v=Number(typedW);if(typedW!==null&&v>0)setScale(Math.min(120,Math.max(50,Math.round(v/areaIn*100))));setTypedW(null)}} style={{width:90}}/> in
+      <small className="adm-muted"> ({r1(areaIn*0.5)}–{r1(areaIn*1.2)} in)</small></label>
     <label style={{display:'block',marginTop:8}}>Move down / up: <b>{offsetIn>0?'+':''}{offsetIn} in</b> <small className="adm-muted">(+ = lower)</small>
       <input type="range" min={-30} max={30} value={offset} disabled={!manage||busy} onChange={e=>setOffset(Number(e.target.value))} style={{width:'100%'}}/>
-      <input type="number" step={0.1} value={offsetIn} disabled={!manage||busy} aria-label="Vertical offset in inches"
-        onChange={e=>{const v=Number(e.target.value);if(!Number.isNaN(v))setOffset(Math.min(30,Math.max(-30,Math.round(v/inPerPct))))}} style={{width:90}}/> in</label>
+      <input type="number" step={0.1} value={typedO??offsetIn} disabled={!manage||busy} aria-label="Vertical offset in inches"
+        onChange={e=>setTypedO(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();(e.target as HTMLInputElement).blur()}}}
+        onBlur={()=>{const v=Number(typedO);if(typedO!==null&&typedO.trim()!==''&&!Number.isNaN(v))setOffset(Math.min(30,Math.max(-30,Math.round(v/inPerPct))));setTypedO(null)}} style={{width:90}}/> in
+      <small className="adm-muted"> ({r1(-30*inPerPct)} to +{r1(30*inPerPct)} in)</small></label>
     {manage&&<div className="adm-rowactions" style={{marginTop:12}}><button type="button" className="adm-purple" disabled={busy} onClick={save}>{busy?'Saving…':'Save placement'}</button><button type="button" className="adm-light" disabled={busy} onClick={()=>{setScale(80);setOffset(0)}}>Reset</button></div>}
     {msg&&<p className="adm-muted" role="status">{msg}</p>}
   </section>;
